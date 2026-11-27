@@ -4,17 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ArrowRight,
+  ArrowUpRight,
   Award,
   Check,
   Copy,
   Database,
-  ExternalLink,
   GraduationCap,
   QrCode,
-  Radio,
   Smartphone,
-  Sparkles,
   X,
   Zap,
 } from "lucide-react";
@@ -25,7 +22,6 @@ export default function HomePage() {
   const [showQrModal, setShowQrModal] = useState(false);
   const [siteUrl, setSiteUrl] = useState("");
   const [copied, setCopied] = useState(false);
-  const [logoError, setLogoError] = useState(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -35,7 +31,7 @@ export default function HomePage() {
     }
   }, []);
 
-  // ESC 키로 팝업 닫기
+  // ESC 키로 QR 팝업 닫기
   useEffect(() => {
     if (!showQrModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -57,281 +53,218 @@ export default function HomePage() {
   };
 
   return (
-    <main className="min-h-screen bg-slate-950 text-white flex flex-col">
-      {/* 상단 시그널 공식 브랜드 바 */}
-      <nav className="sticky top-0 z-30 bg-slate-950/85 backdrop-blur-md border-b border-slate-800/80">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
-          <a
-            href={SIGNAL_HOMEPAGE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-3 group"
-          >
-            {!logoError ? (
-              <div className="h-9 px-2.5 rounded-xl bg-white/95 flex items-center justify-center shadow-sm">
-                <img
-                  src="/signal-logo.png"
-                  alt="SIGNAL KOREA 로고"
-                  onError={() => setLogoError(true)}
-                  className="h-6 w-auto object-contain"
-                />
-              </div>
-            ) : (
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-sky-400 text-white flex items-center justify-center shadow-lg shadow-indigo-500/25">
-                <Radio className="w-5 h-5" />
-              </div>
-            )}
+    <main className="relative min-h-screen bg-[#070B14] text-white flex flex-col overflow-x-hidden">
+      {/* 은은한 상단 오로라 배경 글로우 */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 -top-40 h-[480px] flex justify-center overflow-hidden"
+      >
+        <div className="w-[720px] h-[360px] rounded-full bg-indigo-600/20 blur-[130px]" />
+        <div className="w-[420px] h-[280px] -ml-40 rounded-full bg-teal-500/10 blur-[120px]" />
+      </div>
 
-            <div className="leading-tight">
-              <div className="flex items-center gap-1.5">
-                <span className="font-black tracking-tight text-base text-white group-hover:text-indigo-300 transition">
-                  SIGNAL
-                </span>
-                <span className="text-[11px] font-bold text-indigo-300 bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.5 rounded-md">
-                  시그널
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 hidden sm:block">
-                한국어 교육 · TOPIK 학습 플랫폼
-              </p>
-            </div>
-          </a>
-
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400 text-xs font-bold text-slate-200 transition cursor-pointer"
-            >
-              <QrCode className="w-3.5 h-3.5 text-indigo-300" />
-              접속 QR
-            </button>
-
-            <a
-              href={SIGNAL_HOMEPAGE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600/20 hover:bg-indigo-600/35 border border-indigo-500/40 text-xs font-bold text-indigo-200 transition"
-            >
-              <span>signalkorea.co.kr</span>
-              <ExternalLink className="w-3.5 h-3.5" />
-            </a>
+      {/* 미니멀 상단 바: 좌측 로고(1곳) · 우측 QR 버튼(1곳) */}
+      <header className="relative z-20 max-w-6xl w-full mx-auto px-6 pt-6 pb-2 flex items-center justify-between gap-4">
+        <a
+          href={SIGNAL_HOMEPAGE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          title="SIGNAL KOREA 공식 홈페이지"
+          className="group inline-flex items-center gap-2.5"
+        >
+          {/* 로고가 흰색 글씨라면 아래 bg-white/95 px-3 py-1.5 rounded-xl 클래스를 지우면 투명 배경으로 표시됩니다 */}
+          <div className="h-10 px-3 py-1.5 rounded-xl bg-white/95 flex items-center justify-center shadow-md shadow-black/20 group-hover:scale-[1.02] transition">
+            <img
+              src="/logo.png"
+              alt="SIGNAL KOREA"
+              className="h-6 w-auto object-contain"
+            />
           </div>
-        </div>
-      </nav>
+          <span className="hidden sm:inline-flex items-center gap-1 text-xs font-semibold text-slate-400 group-hover:text-white transition">
+            signalkorea.co.kr
+            <ArrowUpRight className="w-3.5 h-3.5 opacity-60 group-hover:opacity-100 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+          </span>
+        </a>
 
-      {/* 본문 영역 */}
-      <div className="flex-1 flex flex-col justify-center px-6 py-10 md:py-14">
-        <div className="max-w-6xl w-full mx-auto space-y-10">
-          {/* 메인 헤더 */}
-          <header className="text-center space-y-4">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
-              <Sparkles className="w-3.5 h-3.5" />
-              SIGNAL KOREA 공식 한국어 수업 · 시험 대비 허브
+        <button
+          type="button"
+          onClick={() => setShowQrModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 hover:border-indigo-400/60 text-xs sm:text-sm font-bold text-white backdrop-blur-md shadow-lg transition cursor-pointer"
+        >
+          <QrCode className="w-4 h-4 text-indigo-300" />
+          <span>학생 접속 QR</span>
+        </button>
+      </header>
+
+      {/* 메인 콘텐츠 */}
+      <div className="relative z-10 flex-1 flex flex-col justify-center px-6 py-10 md:py-14">
+        <div className="max-w-6xl w-full mx-auto space-y-12">
+          {/* 히어로 타이틀 */}
+          <section className="text-center space-y-4">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white/[0.05] border border-white/10 text-[11px] font-bold tracking-widest uppercase text-indigo-300">
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
+              SIGNAL KOREAN LEARNING PLATFORM
             </div>
 
-            <div className="space-y-1.5">
-              <h1 className="text-4xl md:text-5xl font-black tracking-tight">
-                K-Quiz & TOPIK
-              </h1>
-              <p className="text-xs md:text-sm font-bold tracking-widest uppercase text-indigo-400/90">
-                Created by SIGNAL · 시그널
-              </p>
-            </div>
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-black tracking-tight bg-gradient-to-b from-white via-white to-slate-400 bg-clip-text text-transparent">
+              TOPIK & K-Quiz
+            </h1>
 
-            <p className="text-slate-400 text-sm md:text-base max-w-xl mx-auto leading-relaxed">
-              시그널(SIGNAL)이 제작한 실시간 교실 스피드 퀴즈부터 TOPIK I·II 기출 유형별 집중 연습까지 한 곳에서 바로 시작하세요.
+            <p className="text-slate-400 text-sm md:text-base max-w-lg mx-auto leading-relaxed">
+              TOPIK I·II 기출 유형별 집중 훈련부터 실시간 교실 스피드 퀴즈까지,
+              한 번의 클릭으로 바로 시작하세요.
             </p>
+          </section>
 
-            {/* 교사용 QR 팝업 열기 버튼 */}
-            <div className="pt-1">
-              <button
-                type="button"
-                onClick={() => setShowQrModal(true)}
-                className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400 text-sm font-bold text-white shadow-lg transition cursor-pointer"
-              >
-                <QrCode className="w-4 h-4 text-indigo-300" />
-                학생 접속용 QR 코드 크게 보기
-              </button>
-            </div>
-          </header>
-
-          {/* 메인 프로그램 3열 (동일 형식 카드) */}
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* 카드 1: 카훗 스피드 퀴즈 */}
-            <Link
-              href="/kahoot"
-              className="group relative rounded-3xl bg-slate-900 border border-slate-800 hover:border-indigo-400 hover:-translate-y-1 transition-all duration-200 p-7 flex flex-col justify-between gap-6 shadow-xl"
-            >
-              <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 flex items-center justify-center">
-                    <Zap className="w-6 h-6" />
-                  </div>
-                  <span className="px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-extrabold">
-                    실시간 수업 퀴즈
-                  </span>
-                </div>
-
-                <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white group-hover:text-indigo-300 transition">
-                    카훗 스피드 퀴즈
-                  </h2>
-                  <p className="text-sm text-slate-400 leading-relaxed">
-                    급수·단원별 단어와 문법 문제를 QR 코드로 열고, 학생들과 실시간 점수 대결을 진행합니다.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-sm font-bold text-indigo-300">
-                <span>단원 선택하고 방 만들기</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </div>
-            </Link>
-
-            {/* 카드 2: TOPIK I 기출 문제 */}
+          {/* 메인 프로그램 3열 카드 (TOPIK I → TOPIK II → 카훗) */}
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {/* 카드 1: TOPIK I 기출 문제 */}
             <Link
               href="/topik1"
-              className="group relative rounded-3xl bg-slate-900 border border-slate-800 hover:border-teal-400 hover:-translate-y-1 transition-all duration-200 p-7 flex flex-col justify-between gap-6 shadow-xl"
+              className="group relative rounded-3xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-teal-400/60 p-7 flex flex-col justify-between gap-8 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-teal-500/10"
             >
               <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-teal-500/20 border border-teal-500/30 text-teal-300 flex items-center justify-center">
+                <div className="flex items-center justify-between">
+                  <div className="w-12 h-12 rounded-2xl bg-teal-500/15 border border-teal-400/25 text-teal-300 flex items-center justify-center group-hover:scale-105 transition">
                     <GraduationCap className="w-6 h-6" />
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-teal-500/20 text-teal-300 text-xs font-extrabold">
+                  <span className="px-2.5 py-1 rounded-full bg-teal-500/15 text-teal-300 text-[11px] font-bold">
                     초급 · 560문제
                   </span>
                 </div>
 
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white group-hover:text-teal-300 transition">
+                  <h2 className="text-2xl font-extrabold tracking-tight text-white group-hover:text-teal-200 transition">
                     TOPIK I 기출 문제
                   </h2>
                   <p className="text-sm text-slate-400 leading-relaxed">
-                    듣기·읽기 16개 유형별 기출 문제를 MP3 음원, 듣기 대본, 7개국어 해설과 함께 연습합니다.
+                    듣기·읽기 16개 유형별 기출 문제를 음원, 대본, 7개국어 해설과 함께 학습합니다.
                   </p>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-sm font-bold text-teal-300">
-                <span>유형 선택하고 바로 풀기</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between text-sm font-bold text-teal-300">
+                <span>유형 선택하고 풀기</span>
+                <ArrowUpRight className="w-5 h-5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </div>
             </Link>
 
-            {/* 카드 3: TOPIK II 기출 문제 */}
+            {/* 카드 2: TOPIK II 기출 문제 */}
             <Link
               href="/topik2"
-              className="group relative rounded-3xl bg-slate-900 border border-slate-800 hover:border-amber-400 hover:-translate-y-1 transition-all duration-200 p-7 flex flex-col justify-between gap-6 shadow-xl"
+              className="group relative rounded-3xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-amber-400/60 p-7 flex flex-col justify-between gap-8 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-amber-500/10"
             >
               <div className="space-y-5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/30 text-amber-300 flex items-center justify-center">
+                <div className="flex items-center justify-between">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-400/25 text-amber-300 flex items-center justify-center group-hover:scale-105 transition">
                     <Award className="w-6 h-6" />
                   </div>
-                  <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold">
+                  <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 text-[11px] font-bold">
                     중·고급 · 832문제
                   </span>
                 </div>
 
                 <div className="space-y-2">
-                  <h2 className="text-2xl font-black text-white group-hover:text-amber-300 transition">
+                  <h2 className="text-2xl font-extrabold tracking-tight text-white group-hover:text-amber-200 transition">
                     TOPIK II 기출 문제
                   </h2>
                   <p className="text-sm text-slate-400 leading-relaxed">
-                    듣기·읽기·쓰기 19개 유형별 기출 문제와 밑줄 강조, 글자 수 카운터, 모범답안을 제공합니다.
+                    듣기·읽기·쓰기 19개 유형별 기출과 밑줄 강조, 글자 수 카운터, 모범답안을 제공합니다.
                   </p>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-slate-800 flex items-center justify-between text-sm font-bold text-amber-300">
-                <span>유형 선택하고 바로 풀기</span>
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
+              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between text-sm font-bold text-amber-300">
+                <span>유형 선택하고 풀기</span>
+                <ArrowUpRight className="w-5 h-5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+              </div>
+            </Link>
+
+            {/* 카드 3: 카훗 스피드 퀴즈 */}
+            <Link
+              href="/kahoot"
+              className="group relative rounded-3xl bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 hover:border-indigo-400/60 p-7 flex flex-col justify-between gap-8 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1 hover:shadow-2xl hover:shadow-indigo-500/10"
+            >
+              <div className="space-y-5">
+                <div className="flex items-center justify-between">
+                  <div className="w-12 h-12 rounded-2xl bg-indigo-500/15 border border-indigo-400/25 text-indigo-300 flex items-center justify-center group-hover:scale-105 transition">
+                    <Zap className="w-6 h-6" />
+                  </div>
+                  <span className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-[11px] font-bold">
+                    실시간 퀴즈
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <h2 className="text-2xl font-extrabold tracking-tight text-white group-hover:text-indigo-200 transition">
+                    카훗 스피드 퀴즈
+                  </h2>
+                  <p className="text-sm text-slate-400 leading-relaxed">
+                    급수·단원별 단어와 문법을 QR 코드로 열고 실시간 점수 대결을 진행합니다.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-white/[0.08] flex items-center justify-between text-sm font-bold text-indigo-300">
+                <span>단원 선택하고 시작</span>
+                <ArrowUpRight className="w-5 h-5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
               </div>
             </Link>
           </section>
 
-          {/* 보조 메뉴 2열 */}
+          {/* 하단 빠른 도구 2열 */}
           <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Link
               href="/play"
-              className="group rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-slate-600 hover:bg-slate-900 transition p-5 flex items-center justify-between gap-4"
+              className="group rounded-2xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.08] hover:border-white/20 transition px-5 py-4 flex items-center justify-between gap-4"
             >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-slate-800 text-amber-300 flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-300 flex items-center justify-center shrink-0">
                   <Smartphone className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-bold text-base text-white">학생 퀴즈 입장</h3>
-                  <p className="text-xs text-slate-400 truncate">
-                    6자리 PIN 번호를 입력해 실시간 퀴즈 방에 참여합니다.
+                  <h3 className="font-bold text-sm text-white">학생 퀴즈 입장</h3>
+                  <p className="text-xs text-slate-500 truncate">
+                    6자리 PIN 번호로 실시간 퀴즈 방 참여
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white group-hover:translate-x-1 transition shrink-0" />
+              <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition shrink-0" />
             </Link>
 
             <Link
               href="/admin"
-              className="group rounded-2xl bg-slate-900/70 border border-slate-800 hover:border-slate-600 hover:bg-slate-900 transition p-5 flex items-center justify-between gap-4"
+              className="group rounded-2xl bg-white/[0.02] hover:bg-white/[0.05] border border-white/[0.08] hover:border-white/20 transition px-5 py-4 flex items-center justify-between gap-4"
             >
-              <div className="flex items-center gap-4 min-w-0">
-                <div className="w-11 h-11 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center shrink-0">
                   <Database className="w-5 h-5" />
                 </div>
                 <div className="min-w-0">
-                  <h3 className="font-bold text-base text-white">교사용 DB · 회원 관리</h3>
-                  <p className="text-xs text-slate-400 truncate">
-                    카훗 단원·문제 관리 및 이용자 승인·기간을 설정합니다.
+                  <h3 className="font-bold text-sm text-white">교사용 DB · 회원 관리</h3>
+                  <p className="text-xs text-slate-500 truncate">
+                    단원·문제 편집 및 이용자 승인·기간 설정
                   </p>
                 </div>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-500 group-hover:text-white group-hover:translate-x-1 transition shrink-0" />
+              <ArrowUpRight className="w-4 h-4 text-slate-500 group-hover:text-white transition shrink-0" />
             </Link>
           </section>
         </div>
       </div>
 
-      {/* 하단 시그널 공식 푸터 */}
-      <footer className="border-t border-slate-800/80 bg-slate-950/90">
-        <div className="max-w-6xl mx-auto px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <div className="flex items-center gap-3">
-            {!logoError ? (
-              <div className="h-7 px-2 rounded-lg bg-white/95 flex items-center justify-center">
-                <img
-                  src="/signal-logo.png"
-                  alt="SIGNAL KOREA"
-                  className="h-4 w-auto object-contain"
-                />
-              </div>
-            ) : (
-              <span className="inline-flex items-center gap-1 font-black text-white">
-                <Radio className="w-3.5 h-3.5 text-indigo-400" />
-                SIGNAL
-              </span>
-            )}
-            <span>
-              제작 · 운영 <b className="text-slate-200">시그널 (SIGNAL KOREA)</b>
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-4">
-            <a
-              href={SIGNAL_HOMEPAGE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-indigo-300 hover:text-indigo-200 font-bold inline-flex items-center gap-1 transition"
-            >
-              공식 홈페이지 바로가기 (signalkorea.co.kr)
-              <ExternalLink className="w-3 h-3" />
-            </a>
-            <span className="text-slate-600 hidden sm:inline">|</span>
-            <span className="text-slate-500">
-  © 2026 SIGNAL KOREA. All rights reserved.
-</span>
-          </div>
-        </div>
+      {/* 미니멀 푸터 */}
+      <footer className="relative z-10 max-w-6xl w-full mx-auto px-6 py-6 border-t border-white/[0.06] flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <span>© 2026 SIGNAL KOREA. All rights reserved.</span>
+        <a
+          href={SIGNAL_HOMEPAGE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 hover:text-slate-200 transition"
+        >
+          Made by 시그널 (signalkorea.co.kr)
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </a>
       </footer>
 
       {/* 대형 QR 코드 팝업 모달 */}
@@ -342,26 +275,30 @@ export default function HomePage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-7 md:p-8 text-center space-y-6 shadow-2xl"
+            className="relative w-full max-w-md bg-[#0E1525] border border-white/15 rounded-3xl p-7 md:p-8 text-center space-y-6 shadow-2xl"
           >
             <button
               type="button"
               onClick={() => setShowQrModal(false)}
               aria-label="닫기"
-              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+              className="absolute top-4 right-4 p-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] text-slate-300 hover:text-white transition cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="space-y-2 pt-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-[11px] font-extrabold tracking-wide">
-                SIGNAL KOREA · K-Quiz & TOPIK
+              <div className="inline-flex items-center justify-center px-3 py-1 rounded-xl bg-white/95 mx-auto">
+                <img
+                  src="/logo.png"
+                  alt="SIGNAL KOREA"
+                  className="h-5 w-auto object-contain"
+                />
               </div>
-              <h2 className="text-2xl font-black text-white">
+              <h2 className="text-2xl font-black text-white pt-1">
                 카메라로 스캔해서 접속하세요
               </h2>
               <p className="text-xs text-slate-400">
-                시그널 한국어 학습 허브 페이지로 바로 입장합니다.
+                학생들이 TOPIK & K-Quiz 메인 화면으로 바로 입장합니다.
               </p>
             </div>
 
@@ -382,7 +319,7 @@ export default function HomePage() {
             </div>
 
             {/* URL 표시 & 복사 버튼 */}
-            <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-slate-950 border border-slate-800">
+            <div className="flex items-center gap-2 p-2 rounded-2xl bg-black/40 border border-white/10">
               <span className="flex-1 text-xs font-mono text-slate-300 truncate px-2 text-left">
                 {siteUrl}
               </span>
@@ -401,7 +338,7 @@ export default function HomePage() {
                   </>
                 ) : (
                   <>
-                    <Copy className="w-3.5 h-3.5" /> 주소 복사
+                    <Copy className="w-3.5 h-3.5" /> 복사
                   </>
                 )}
               </button>
