@@ -1,0 +1,744 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
+import { db } from "@/lib/firebase";
+import {
+  ACCESS_SCOPE_LABELS,
+  ACCESS_SCOPES,
+  AccessScope,
+  AccessUser,
+  formatDateKr,
+  getEffectiveScopes,
+  getRemainingText,
+  hashAccessPassword,
+  hasScopeAccess,
+  isAccessExpired,
+  normalizeAccessId,
+} from "@/types/access";
+import {
+  ArrowLeft,
+  Check,
+  Clock,
+  KeyRound,
+  Lock,
+  LogOut,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  UserPlus,
+  XCircle,
+} from "lucide-react";
+
+const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "1234";
+const STORAGE_ID_KEY = "kquiz_access_id";
+const STORAGE_PW_KEY = "kquiz_access_pw";
+
+export default function AccessGuard({
+  requiredScope,
+  children,
+}: {
+  requiredScope: AccessScope;
+  children: React.ReactNode;
+}) {
+  const [checking, setChecking] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // 로컬 저장 로그인 정보
+  const [savedDocId, setSavedDocId] = useState<string | null>(null);
+  const [savedPwHash, setSavedPwHash] = useState<string | null>(null);
+  const [userRecord, setUserRecord] = useState<AccessUser | null>(null);
+  const [authError, setAuthError] = useState("");
+
+  // 로그인 / 사용요청 / 관리자 탭 상태
+  const [mode, setMode] = useState<"login" | "request" | "admin">("login");
+  const [loginId, setLoginId] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const [requestScopes, setRequestScopes] = useState<AccessScope[]>([requiredScope]);
+  const [adminPinInput, setAdminPinInput] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    setRequestScopes([requiredScope]);
+  }, [requiredScope]);
+
+  // 초기 세션/로컬스토리지 확인
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (sessionStorage.getItem("admin_unlocked") === "true") {
+      setIsAdmin(true);
+      setChecking(false);
+      return;
+    }
+
+    const storedId = localStorage.getItem(STORAGE_ID_KEY);
+    const storedPw = localStorage.getItem(STORAGE_PW_KEY);
+    if (storedId && storedPw) {
+      setSavedDocId(storedId);
+      setSavedPwHash(storedPw);
+    } else {
+      setChecking(false);
+    }
+  }, []);
+
+  // Firestore 실시간 구독
+  useEffect(() => {
+    if (isAdmin || !savedDocId || !savedPwHash) return;
+
+    setChecking(true);
+    const ref = doc(db, "access_users", savedDocId);
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          localStorage.removeItem(STORAGE_ID_KEY);
+          localStorage.removeItem(STORAGE_PW_KEY);
+          setSavedDocId(null);
+          setSavedPwHash(null);
+          setUserRecord(null);
+          setAuthError("등록되지 않았거나 삭제된 계정입니다.");
+          setChecking(false);
+          return;
+        }
+
+        const data = { id: snap.id, ...snap.data() } as AccessUser;
+        if (data.passwordHash !== savedPwHash) {
+          localStorage.removeItem(STORAGE_ID_KEY);
+          localStorage.removeItem(STORAGE_PW_KEY);
+          setSavedDocId(null);
+          setSavedPwHash(null);
+          setUserRecord(null);
+          setAuthError("비밀번호가 변경되었습니다. 다시 로그인해 주세요.");
+          setChecking(false);
+          return;
+        }
+
+        setUserRecord(data);
+        setAuthError("");
+        setChecking(false);
+      },
+      () => {
+        setAuthError("권한 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+        setChecking(false);
+      }
+    );
+
+    return () => unsub();
+  }, [isAdmin, savedDocId, savedPwHash]);
+
+  const toggleRequestScope = (scope: AccessScope) => {
+    setRequestScopes((prev) =>
+      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]
+    );
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem(STORAGE_ID_KEY);
+    localStorage.removeItem(STORAGE_PW_KEY);
+    setSavedDocId(null);
+    setSavedPwHash(null);
+    setUserRecord(null);
+    setAuthError("");
+  };
+
+  // 로그인 시도
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const docId = normalizeAccessId(loginId);
+    if (!docId || !password.trim()) {
+      setAuthError("이메일(또는 ID)과 비밀번호를 입력해 주세요.");
+      return;
+    }
+
+    setSubmitting(true);
+    setAuthError("");
+    try {
+      const snap = await getDoc(doc(db, "access_users", docId));
+      if (!snap.exists()) {
+        setAuthError("등록된 ID가 없습니다. 먼저 '사용 요청 신청' 탭에서 신청해 주세요.");
+        return;
+      }
+      const data = { id: snap.id, ...snap.data() } as AccessUser;
+      const pwHash = hashAccessPassword(password);
+      if (data.passwordHash !== pwHash) {
+        setAuthError("비밀번호가 올바르지 않습니다.");
+        return;
+      }
+
+      localStorage.setItem(STORAGE_ID_KEY, docId);
+      localStorage.setItem(STORAGE_PW_KEY, pwHash);
+      setSavedDocId(docId);
+      setSavedPwHash(pwHash);
+    } catch (err) {
+      setAuthError(`로그인 오류: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 새 사용 요청 신청
+  const handleRequestAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const docId = normalizeAccessId(loginId);
+    if (!docId || !name.trim() || password.trim().length < 4) {
+      setAuthError("이메일(또는 ID), 이름, 4자리 이상 비밀번호를 모두 입력해 주세요.");
+      return;
+    }
+    if (requestScopes.length === 0) {
+      setAuthError("사용을 요청할 영역을 최소 1개 이상 선택해 주세요.");
+      return;
+    }
+
+    setSubmitting(true);
+    setAuthError("");
+    try {
+      const ref = doc(db, "access_users", docId);
+      const existing = await getDoc(ref);
+      if (existing.exists()) {
+        setAuthError("이미 등록되거나 요청된 ID입니다. '로그인' 탭에서 상태를 확인해 주세요.");
+        return;
+      }
+
+      const pwHash = hashAccessPassword(password);
+      const newUser: Omit<AccessUser, "id"> = {
+        loginId: loginId.trim(),
+        name: name.trim(),
+        note: note.trim(),
+        passwordHash: pwHash,
+        status: "pending",
+        plan: "week",
+        scopes: [],
+        requestedScopes: requestScopes,
+        requestedAt: Date.now(),
+        approvedAt: null,
+        expiresAt: null,
+        updatedAt: Date.now(),
+      };
+
+      await setDoc(ref, newUser);
+      localStorage.setItem(STORAGE_ID_KEY, docId);
+      localStorage.setItem(STORAGE_PW_KEY, pwHash);
+      setSavedDocId(docId);
+      setSavedPwHash(pwHash);
+    } catch (err) {
+      setAuthError(`요청 저장 오류: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 만료/거절 상태에서 재요청 보내기
+  const handleReRequest = async () => {
+    if (!userRecord) return;
+    setSubmitting(true);
+    try {
+      const mergedReq = Array.from(
+        new Set([...(userRecord.requestedScopes || []), requiredScope])
+      );
+      await updateDoc(doc(db, "access_users", userRecord.id), {
+        status: "pending",
+        requestedScopes: mergedReq,
+        requestedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    } catch (err) {
+      alert(`재요청 오류: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 승인된 회원이 권한 없는 다른 영역을 추가로 요청 (기존 권한은 유지)
+  const handleRequestExtraScope = async () => {
+    if (!userRecord) return;
+    setSubmitting(true);
+    try {
+      const mergedReq = Array.from(
+        new Set([...(userRecord.requestedScopes || []), requiredScope])
+      );
+      await updateDoc(doc(db, "access_users", userRecord.id), {
+        requestedScopes: mergedReq,
+        requestedAt: Date.now(),
+        updatedAt: Date.now(),
+      });
+    } catch (err) {
+      alert(`추가 요청 오류: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // 관리자 PIN으로 바로 통과
+  const handleAdminPass = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (adminPinInput === ADMIN_PIN) {
+      sessionStorage.setItem("admin_unlocked", "true");
+      setIsAdmin(true);
+      setAuthError("");
+    } else {
+      setAuthError("관리자 PIN 번호가 올바르지 않습니다.");
+    }
+  };
+
+  if (checking) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
+        이용 권한을 확인하는 중...
+      </main>
+    );
+  }
+
+  // 1) 교사(관리자)는 모든 영역 바로 통과
+  if (isAdmin) {
+    return <>{children}</>;
+  }
+
+  // 2) 승인 완료 + 유효 기간 + 현재 영역 권한 보유 → 통과
+  if (userRecord && hasScopeAccess(userRecord, requiredScope)) {
+    const allowedScopes = getEffectiveScopes(userRecord);
+    return (
+      <>
+        <div className="bg-slate-900/95 border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
+          <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="font-bold text-white truncate">{userRecord.name}</span>
+              <div className="flex items-center gap-1">
+                {allowedScopes.map((sc) => (
+                  <span
+                    key={sc}
+                    className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 font-bold text-[11px]"
+                  >
+                    {ACCESS_SCOPE_LABELS[sc]}
+                  </span>
+                ))}
+              </div>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
+                {getRemainingText(userRecord)}
+              </span>
+              {userRecord.expiresAt && (
+                <span className="text-slate-500 hidden md:inline">
+                  ~ {formatDateKr(userRecord.expiresAt)}
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="text-slate-400 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" /> 로그아웃
+            </button>
+          </div>
+        </div>
+        {children}
+      </>
+    );
+  }
+
+  // 3) 승인된 회원이지만 "이 영역"의 권한이 없는 경우 (예: TOPIK I만 승인 → TOPIK II 진입)
+  if (userRecord && userRecord.status === "approved" && !isAccessExpired(userRecord)) {
+    const allowedScopes = getEffectiveScopes(userRecord);
+    const alreadyRequestedThis = (userRecord.requestedScopes || []).includes(requiredScope);
+
+    return (
+      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center bg-amber-500/20 text-amber-300">
+            <ShieldAlert className="w-7 h-7" />
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-2xl font-black">
+              {ACCESS_SCOPE_LABELS[requiredScope]} 권한이 없습니다
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              현재 계정은 아래 승인된 영역만 이용할 수 있습니다.{" "}
+              <b className="text-white">{ACCESS_SCOPE_LABELS[requiredScope]}</b> 이용이 필요하면
+              추가 승인을 요청해 주세요.
+            </p>
+          </div>
+
+          {/* 현재 이용 가능한 영역 바로가기 */}
+          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5 text-left">
+            <p className="text-xs font-bold text-slate-400">
+              현재 이용 가능한 영역 ({getRemainingText(userRecord)})
+            </p>
+            {allowedScopes.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {ACCESS_SCOPES.filter((s) => allowedScopes.includes(s.key)).map((s) => (
+                  <Link
+                    key={s.key}
+                    href={s.href}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-bold transition"
+                  >
+                    {s.label} 바로가기 →
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">승인된 영역이 없습니다.</p>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            {alreadyRequestedThis ? (
+              <div className="w-full py-3 px-4 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 font-bold text-sm flex items-center justify-center gap-2">
+                <Clock className="w-4 h-4" />
+                {ACCESS_SCOPE_LABELS[requiredScope]} 추가 승인 대기 중
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRequestExtraScope}
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                {submitting
+                  ? "요청 중..."
+                  : `${ACCESS_SCOPE_LABELS[requiredScope]} 추가 사용 요청하기`}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-sm text-slate-200 cursor-pointer"
+            >
+              다른 ID로 로그인
+            </button>
+
+            <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
+              ← 메인 허브로 돌아가기
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // 4) 승인 대기 / 기간 만료 / 사용 중지 상태
+  if (userRecord) {
+    const expired = userRecord.status === "approved" && isAccessExpired(userRecord);
+    const pending = userRecord.status === "pending";
+    const rejected = userRecord.status === "rejected";
+    const reqList = userRecord.requestedScopes || [];
+
+    return (
+      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+          <div
+            className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
+              pending ? "bg-amber-500/20 text-amber-300" : "bg-rose-500/20 text-rose-400"
+            }`}
+          >
+            {pending ? <Clock className="w-7 h-7" /> : <XCircle className="w-7 h-7" />}
+          </div>
+
+          <div className="space-y-2">
+            <h1 className="text-2xl font-black">
+              {pending
+                ? "승인 대기 중입니다"
+                : expired
+                ? "이용 기간이 만료되었습니다"
+                : "사용이 중지된 계정입니다"}
+            </h1>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              {pending && (
+                <>
+                  선생님이 <b className="text-white">{userRecord.loginId}</b> 요청을 승인하면
+                  이 화면에서 자동으로 입장됩니다.
+                </>
+              )}
+              {expired && (
+                <>
+                  만료일({formatDateKr(userRecord.expiresAt)})이 지났습니다. 아래 버튼으로
+                  기간 연장을 요청해 주세요.
+                </>
+              )}
+              {rejected && <>관리자에 의해 이용이 보류 또는 중지되었습니다.</>}
+            </p>
+          </div>
+
+          <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-left text-xs space-y-1.5 text-slate-400">
+            <div className="flex justify-between">
+              <span>신청자</span>
+              <span className="font-bold text-white">{userRecord.name}</span>
+            </div>
+            <div className="flex justify-between">
+              <span>ID / 이메일</span>
+              <span className="font-mono text-slate-200">{userRecord.loginId}</span>
+            </div>
+            {reqList.length > 0 && (
+              <div className="flex justify-between items-center pt-1">
+                <span>요청 영역</span>
+                <span className="font-bold text-amber-300">
+                  {reqList.map((s) => ACCESS_SCOPE_LABELS[s]).join(" · ")}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2.5">
+            {(expired || rejected) && (
+              <button
+                type="button"
+                onClick={handleReRequest}
+                disabled={submitting}
+                className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                {submitting ? "요청 중..." : "기간 연장 / 재승인 요청하기"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-sm text-slate-200 cursor-pointer"
+            >
+              다른 ID로 로그인
+            </button>
+
+            <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
+              ← 메인 허브로 돌아가기
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // 5) 비로그인 상태 → 로그인 / 사용 요청 / 관리자 PIN 화면
+  return (
+    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 md:p-8 space-y-6 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <Link
+            href="/"
+            className="text-slate-400 hover:text-white flex items-center gap-1.5 text-xs font-semibold"
+          >
+            <ArrowLeft className="w-4 h-4" /> 메인으로
+          </Link>
+          <span className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-[11px] font-bold">
+            {ACCESS_SCOPE_LABELS[requiredScope]} 전용
+          </span>
+        </div>
+
+        <div className="text-center space-y-1.5">
+          <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center mx-auto mb-3">
+            {mode === "request" ? (
+              <UserPlus className="w-6 h-6" />
+            ) : mode === "admin" ? (
+              <KeyRound className="w-6 h-6" />
+            ) : (
+              <Lock className="w-6 h-6" />
+            )}
+          </div>
+          <h1 className="text-2xl font-black">
+            {mode === "login"
+              ? "회원 로그인"
+              : mode === "request"
+              ? "사용 권한 요청"
+              : "교사(관리자) 입장"}
+          </h1>
+          <p className="text-xs text-slate-400">
+            {mode === "login"
+              ? "승인된 이메일(또는 ID)과 비밀번호로 입장하세요."
+              : mode === "request"
+              ? "원하는 영역을 선택해 요청하면 관리자 승인 후 이용할 수 있습니다."
+              : "관리자 PIN을 입력하면 승인 절차 없이 바로 입장합니다."}
+          </p>
+        </div>
+
+        {mode !== "admin" && (
+          <div className="grid grid-cols-2 p-1 rounded-2xl bg-slate-950 border border-slate-800">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setAuthError("");
+              }}
+              className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                mode === "login" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              로그인
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("request");
+                setAuthError("");
+              }}
+              className={`py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                mode === "request" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              사용 요청 신청
+            </button>
+          </div>
+        )}
+
+        {authError && (
+          <p className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold text-center">
+            {authError}
+          </p>
+        )}
+
+        {mode === "login" && (
+          <form onSubmit={handleLogin} className="space-y-3.5">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">이메일 또는 ID</label>
+              <input
+                type="text"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+                placeholder="예: student@gmail.com"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">비밀번호</label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="신청 시 설정한 비밀번호"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-sm cursor-pointer"
+            >
+              {submitting ? "확인 중..." : "로그인 / 승인 상태 확인"}
+            </button>
+          </form>
+        )}
+
+        {mode === "request" && (
+          <form onSubmit={handleRequestAccess} className="space-y-3.5">
+            {/* 요청할 영역 선택 */}
+            <div>
+              <label className="block text-xs text-slate-400 mb-1.5">
+                신청할 영역 선택 (복수 선택 가능) *
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {ACCESS_SCOPES.map((s) => {
+                  const selected = requestScopes.includes(s.key);
+                  return (
+                    <button
+                      key={s.key}
+                      type="button"
+                      onClick={() => toggleRequestScope(s.key)}
+                      className={`py-2.5 px-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1 transition cursor-pointer ${
+                        selected
+                          ? "bg-emerald-600/25 border-emerald-400 text-emerald-200"
+                          : "bg-slate-950 border-slate-700 text-slate-400 hover:border-slate-500"
+                      }`}
+                    >
+                      {selected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      {s.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">이메일 또는 ID *</label>
+              <input
+                type="text"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value)}
+                placeholder="예: student@gmail.com"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">이름 *</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="예: 홍길동"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">
+                사용할 비밀번호 (4자리 이상) *
+              </label>
+              <input
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="본인 확인용 비밀번호 설정"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">반 / 소속 메모 (선택)</label>
+              <input
+                type="text"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder="예: 초급 2반"
+                className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 font-bold text-sm cursor-pointer"
+            >
+              {submitting ? "요청 전송 중..." : "사용 승인 요청 보내기"}
+            </button>
+          </form>
+        )}
+
+        {mode === "admin" && (
+          <form onSubmit={handleAdminPass} className="space-y-3.5">
+            <input
+              type="password"
+              value={adminPinInput}
+              onChange={(e) => setAdminPinInput(e.target.value)}
+              placeholder="관리자 PIN 입력"
+              className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-lg tracking-widest focus:outline-none focus:border-amber-400"
+              autoFocus
+            />
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm cursor-pointer"
+            >
+              교사로 바로 입장
+            </button>
+          </form>
+        )}
+
+        <div className="pt-2 border-t border-slate-800 text-center">
+          <button
+            type="button"
+            onClick={() => {
+              setMode(mode === "admin" ? "login" : "admin");
+              setAuthError("");
+            }}
+            className="text-xs text-slate-500 hover:text-amber-300 font-semibold transition cursor-pointer"
+          >
+            {mode === "admin" ? "← 일반 회원 로그인으로 돌아가기" : "교사(관리자) PIN으로 바로 입장"}
+          </button>
+        </div>
+      </div>
+    </main>
+  );
+}

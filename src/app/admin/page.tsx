@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   addDoc,
@@ -10,6 +10,7 @@ import {
   getDocs,
   orderBy,
   query,
+  updateDoc,
   writeBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -20,9 +21,12 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   Lock,
+  Pencil,
   Play,
   Plus,
   Trash2,
+  Users,
+  X,
 } from "lucide-react";
 
 const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "1234";
@@ -36,23 +40,29 @@ export default function AdminPage() {
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
 
-  // 단원(과) 상태
+  // 단원(과) 상태 (추가 & 수정 공용)
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
+  const [editingLessonId, setEditingLessonId] = useState<string | null>(null);
   const [level, setLevel] = useState("1급");
   const [unit, setUnit] = useState("");
   const [title, setTitle] = useState("");
   const [savingLesson, setSavingLesson] = useState(false);
 
-  // 문제 상태
+  // 문제 상태 (등록 & 수정 공용)
   const [questions, setQuestions] = useState<Question[]>([]);
   const [tab, setTab] = useState<"single" | "bulk">("single");
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [category, setCategory] = useState<"vocab" | "grammar">("vocab");
   const [questionText, setQuestionText] = useState("");
   const [options, setOptions] = useState(["", "", "", ""]);
   const [answerIndex, setAnswerIndex] = useState(0);
   const [timeLimit, setTimeLimit] = useState(20);
   const [savingQuestion, setSavingQuestion] = useState(false);
+
+  // 수정 클릭 시 입력 폼으로 스크롤 이동용 ref
+  const lessonFormRef = useRef<HTMLFormElement | null>(null);
+  const questionFormRef = useRef<HTMLDivElement | null>(null);
 
   // 엑셀 붙여넣기 일괄 등록 상태
   const [bulkText, setBulkText] = useState("");
@@ -68,6 +78,23 @@ export default function AdminPage() {
       setUnlocked(true);
     }
   }, []);
+
+  // 단원 폼 초기화 (수정 모드 해제 포함)
+  const resetLessonForm = () => {
+    setEditingLessonId(null);
+    setLevel("1급");
+    setUnit("");
+    setTitle("");
+  };
+
+  // 문제 폼 초기화 (수정 모드 해제 포함)
+  const resetQuestionForm = () => {
+    setEditingQuestionId(null);
+    setQuestionText("");
+    setOptions(["", "", "", ""]);
+    setAnswerIndex(0);
+    setTimeLimit(20);
+  };
 
   // 단원 목록 불러오기
   const fetchLessons = async () => {
@@ -94,6 +121,7 @@ export default function AdminPage() {
   }, [unlocked]);
 
   useEffect(() => {
+    resetQuestionForm();
     if (unlocked && selectedLessonId) {
       fetchQuestions(selectedLessonId);
     } else {
@@ -111,30 +139,67 @@ export default function AdminPage() {
     }
   };
 
-  // 새 단원(과) 추가
-  const handleAddLesson = async (e: React.FormEvent) => {
+  // 단원 수정 시작 (기존 급수·과·제목을 폼으로 불러오기)
+  const handleStartEditLesson = (e: React.MouseEvent, lesson: Lesson) => {
+    e.stopPropagation();
+    setEditingLessonId(lesson.id);
+    setLevel(lesson.level || "1급");
+    setUnit(lesson.unit || "");
+    setTitle(lesson.title || "");
+    setTimeout(() => {
+      lessonFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+  };
+
+  // 단원 추가 또는 수정 저장
+  const handleSaveLesson = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!unit.trim() || !title.trim()) {
       alert("과 번호와 단원 제목을 모두 입력해 주세요.");
       return;
     }
+
     setSavingLesson(true);
     try {
-      const docRef = await addDoc(collection(db, "lessons"), {
-        level,
-        unit: unit.trim(),
-        title: title.trim(),
-        createdAt: Date.now(),
-      });
-      setUnit("");
-      setTitle("");
-      await fetchLessons();
-      setSelectedLessonId(docRef.id);
+      if (editingLessonId) {
+        await updateDoc(doc(db, "lessons", editingLessonId), {
+          level,
+          unit: unit.trim(),
+          title: title.trim(),
+          updatedAt: Date.now(),
+        });
+        resetLessonForm();
+        await fetchLessons();
+      } else {
+        const docRef = await addDoc(collection(db, "lessons"), {
+          level,
+          unit: unit.trim(),
+          title: title.trim(),
+          createdAt: Date.now(),
+        });
+        resetLessonForm();
+        await fetchLessons();
+        setSelectedLessonId(docRef.id);
+      }
     } catch (err) {
       alert(`단원 저장 오류: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setSavingLesson(false);
     }
+  };
+
+  // 문제 수정 시작 (기존 내용을 폼으로 불러오기)
+  const handleStartEditQuestion = (q: Question) => {
+    setTab("single");
+    setEditingQuestionId(q.id);
+    setCategory(q.category === "grammar" ? "grammar" : "vocab");
+    setQuestionText(q.question);
+    setOptions([0, 1, 2, 3].map((i) => q.options[i] ?? ""));
+    setAnswerIndex(q.answerIndex ?? 0);
+    setTimeLimit(q.timeLimit || 20);
+    setTimeout(() => {
+      questionFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
   };
 
   // 삭제 모달 열기 (단원)
@@ -177,11 +242,17 @@ export default function AdminPage() {
         if (selectedLessonId === targetLesson.id) {
           setSelectedLessonId(remaining.length > 0 ? remaining[0].id : null);
         }
+        if (editingLessonId === targetLesson.id) {
+          resetLessonForm();
+        }
       } else {
         if (!selectedLessonId) return;
         const targetQuestion = deleteTarget.question;
         await deleteDoc(doc(db, "lessons", selectedLessonId, "questions", targetQuestion.id));
         setQuestions((prev) => prev.filter((q) => q.id !== targetQuestion.id));
+        if (editingQuestionId === targetQuestion.id) {
+          resetQuestionForm();
+        }
       }
 
       setDeleteTarget(null);
@@ -193,8 +264,8 @@ export default function AdminPage() {
     }
   };
 
-  // 개별 문제 추가
-  const handleAddQuestion = async (e: React.FormEvent) => {
+  // 개별 문제 등록 또는 수정 저장
+  const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedLessonId) return;
     if (!questionText.trim() || options.some((opt) => !opt.trim())) {
@@ -202,19 +273,34 @@ export default function AdminPage() {
       return;
     }
 
+    // 문장 안의 연속 공백과 줄바꿈은 그대로 보존하고, 맨 앞/뒤 빈 줄만 정리
+    const cleanedQuestion = questionText.replace(/^\n+|\n+$/g, "");
+
     setSavingQuestion(true);
     try {
-      await addDoc(collection(db, "lessons", selectedLessonId, "questions"), {
-        category,
-        question: questionText.trim(),
-        options: options.map((o) => o.trim()),
-        answerIndex,
-        timeLimit,
-        createdAt: Date.now(),
-      });
-      setQuestionText("");
-      setOptions(["", "", "", ""]);
-      setAnswerIndex(0);
+      if (editingQuestionId) {
+        await updateDoc(
+          doc(db, "lessons", selectedLessonId, "questions", editingQuestionId),
+          {
+            category,
+            question: cleanedQuestion,
+            options: options.map((o) => o.trim()),
+            answerIndex,
+            timeLimit,
+            updatedAt: Date.now(),
+          }
+        );
+      } else {
+        await addDoc(collection(db, "lessons", selectedLessonId, "questions"), {
+          category,
+          question: cleanedQuestion,
+          options: options.map((o) => o.trim()),
+          answerIndex,
+          timeLimit,
+          createdAt: Date.now(),
+        });
+      }
+      resetQuestionForm();
       await fetchQuestions(selectedLessonId);
     } catch (err) {
       alert(`문제 저장 오류: ${err instanceof Error ? err.message : String(err)}`);
@@ -247,7 +333,7 @@ export default function AdminPage() {
       }
       parsed.push({
         category: rawCat.includes("문법") || rawCat.toLowerCase() === "grammar" ? "grammar" : "vocab",
-        question: qText,
+        question: qText.replace(/\\n/g, "\n"),
         options: [o1, o2, o3, o4],
         answerIndex: ansNum - 1,
         timeLimit: 20,
@@ -317,34 +403,67 @@ export default function AdminPage() {
     <main className="min-h-screen bg-slate-950 text-white p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
         {/* 상단 네비게이션 */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <Link
             href="/"
             className="text-slate-400 hover:text-white flex items-center gap-2 text-sm"
           >
             <ArrowLeft className="w-4 h-4" /> 메인으로
           </Link>
-          <Link
-            href="/kahoot"
-            className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold flex items-center gap-1.5"
-          >
-            <Play className="w-4 h-4" /> 퀴즈 시작하러 가기
-          </Link>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/users"
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-sm font-bold flex items-center gap-1.5"
+            >
+              <Users className="w-4 h-4" /> 이용자 승인·기간 관리
+            </Link>
+            <Link
+              href="/kahoot"
+              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-sm font-bold flex items-center gap-1.5"
+            >
+              <Play className="w-4 h-4" /> 퀴즈 시작하러 가기
+            </Link>
+          </div>
         </div>
 
         <h1 className="text-3xl font-extrabold mb-2">교사용 DB 관리 (단원 · 문제)</h1>
         <p className="text-slate-400 mb-8">
-          왼쪽에서 급수와 과를 추가·삭제하고, 오른쪽에서 해당 과의 문제를 관리하세요.
+          왼쪽에서 급수와 과를 추가·수정·삭제하고, 오른쪽에서 해당 과의 문제를 관리하세요.
         </p>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* 왼쪽: 단원(과) 생성 및 목록 */}
+          {/* 왼쪽: 단원(과) 생성·수정 및 목록 */}
           <section className="lg:col-span-4 space-y-6">
             <form
-              onSubmit={handleAddLesson}
-              className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4"
+              ref={lessonFormRef}
+              onSubmit={handleSaveLesson}
+              className={`bg-slate-900 border rounded-2xl p-5 space-y-4 transition ${
+                editingLessonId ? "border-amber-400/70" : "border-slate-800"
+              }`}
             >
-              <h2 className="font-bold text-lg">새 단원(과) 추가</h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-bold text-lg flex items-center gap-2">
+                  {editingLessonId ? (
+                    <>
+                      <Pencil className="w-4 h-4 text-amber-300" />
+                      <span className="text-amber-200">단원(과) 수정</span>
+                    </>
+                  ) : (
+                    "새 단원(과) 추가"
+                  )}
+                </h2>
+                {editingLessonId && (
+                  <button
+                    type="button"
+                    onClick={resetLessonForm}
+                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold flex items-center gap-1"
+                  >
+                    <X className="w-3.5 h-3.5" /> 취소
+                  </button>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs text-slate-400 mb-1">급수</label>
@@ -371,6 +490,7 @@ export default function AdminPage() {
                   />
                 </div>
               </div>
+
               <div>
                 <label className="block text-xs text-slate-400 mb-1">단원 제목</label>
                 <input
@@ -381,13 +501,35 @@ export default function AdminPage() {
                   className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm"
                 />
               </div>
-              <button
-                type="submit"
-                disabled={savingLesson}
-                className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-sm flex items-center justify-center gap-1.5"
-              >
-                <Plus className="w-4 h-4" /> 단원 추가
-              </button>
+
+              <div className="flex gap-2">
+                <button
+                  type="submit"
+                  disabled={savingLesson}
+                  className={`flex-1 py-2.5 rounded-xl disabled:opacity-50 font-bold text-sm flex items-center justify-center gap-1.5 transition ${
+                    editingLessonId
+                      ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                      : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                  }`}
+                >
+                  {editingLessonId ? (
+                    savingLesson ? "수정 중..." : "단원 수정 완료"
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4" /> {savingLesson ? "추가 중..." : "단원 추가"}
+                    </>
+                  )}
+                </button>
+                {editingLessonId && (
+                  <button
+                    type="button"
+                    onClick={resetLessonForm}
+                    className="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm"
+                  >
+                    취소
+                  </button>
+                )}
+              </div>
             </form>
 
             {/* 단원 목록 */}
@@ -403,30 +545,51 @@ export default function AdminPage() {
                 <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
                   {lessons.map((lesson) => {
                     const active = lesson.id === selectedLessonId;
+                    const isEditing = lesson.id === editingLessonId;
                     return (
                       <div
                         key={lesson.id}
                         onClick={() => setSelectedLessonId(lesson.id)}
                         className={`p-3.5 rounded-xl border cursor-pointer transition flex items-center justify-between gap-2 ${
-                          active
+                          isEditing
+                            ? "bg-amber-500/10 border-amber-400/70"
+                            : active
                             ? "bg-indigo-600/20 border-indigo-500"
                             : "bg-slate-950 border-slate-800 hover:border-slate-700"
                         }`}
                       >
                         <div className="min-w-0">
-                          <span className="text-xs font-bold text-indigo-400">
-                            {lesson.level} · {lesson.unit}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-indigo-400">
+                              {lesson.level} · {lesson.unit}
+                            </span>
+                            {isEditing && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 text-[10px] font-bold">
+                                수정 중
+                              </span>
+                            )}
+                          </div>
                           <p className="font-bold truncate">{lesson.title}</p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={(e) => openDeleteLessonModal(e, lesson)}
-                          title="단원 삭제"
-                          className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 shrink-0 transition"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+
+                        <div className="flex items-center gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={(e) => handleStartEditLesson(e, lesson)}
+                            title="단원 수정"
+                            className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 transition"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => openDeleteLessonModal(e, lesson)}
+                            title="단원 삭제"
+                            className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })}
@@ -435,7 +598,7 @@ export default function AdminPage() {
             </div>
           </section>
 
-          {/* 오른쪽: 선택된 단원의 문제 추가 및 목록 */}
+          {/* 오른쪽: 선택된 단원의 문제 추가/수정 및 목록 */}
           <section className="lg:col-span-8 space-y-6">
             {!selectedLesson ? (
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center text-slate-500">
@@ -443,7 +606,12 @@ export default function AdminPage() {
               </div>
             ) : (
               <>
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5">
+                <div
+                  ref={questionFormRef}
+                  className={`bg-slate-900 border rounded-2xl p-6 space-y-5 transition ${
+                    editingQuestionId ? "border-amber-400/70" : "border-slate-800"
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
                     <div>
                       <span className="text-xs font-bold text-indigo-400">
@@ -462,11 +630,14 @@ export default function AdminPage() {
                             : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                         }`}
                       >
-                        개별 문제 추가
+                        {editingQuestionId ? "문제 수정 중" : "개별 문제 추가"}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setTab("bulk")}
+                        onClick={() => {
+                          resetQuestionForm();
+                          setTab("bulk");
+                        }}
                         className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
                           tab === "bulk"
                             ? "bg-emerald-600 text-white"
@@ -479,7 +650,24 @@ export default function AdminPage() {
                   </div>
 
                   {tab === "single" ? (
-                    <form onSubmit={handleAddQuestion} className="space-y-4">
+                    <form onSubmit={handleSaveQuestion} className="space-y-4">
+                      {/* 수정 모드 안내 배너 */}
+                      {editingQuestionId && (
+                        <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold">
+                          <span className="flex items-center gap-1.5">
+                            <Pencil className="w-3.5 h-3.5" />
+                            선택한 문제를 수정하고 있습니다. 변경 후 아래 &apos;문제 수정 완료&apos;를 눌러주세요.
+                          </span>
+                          <button
+                            type="button"
+                            onClick={resetQuestionForm}
+                            className="px-2 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-slate-300 flex items-center gap-1 shrink-0"
+                          >
+                            <X className="w-3.5 h-3.5" /> 취소
+                          </button>
+                        </div>
+                      )}
+
                       <div className="flex flex-wrap gap-4">
                         <div>
                           <label className="block text-xs text-slate-400 mb-1">유형</label>
@@ -520,13 +708,15 @@ export default function AdminPage() {
                       </div>
 
                       <div>
-                        <label className="block text-xs text-slate-400 mb-1">문제 내용</label>
-                        <input
-                          type="text"
+                        <label className="block text-xs text-slate-400 mb-1">
+                          문제 내용 (Enter 줄바꿈 · 스페이스바 여러 칸 그대로 반영)
+                        </label>
+                        <textarea
+                          rows={3}
                           value={questionText}
                           onChange={(e) => setQuestionText(e.target.value)}
-                          placeholder="예: 빈칸에 알맞은 말을 고르세요. 저는 한국어 (   )입니다."
-                          className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm"
+                          placeholder={"문제를 입력하세요.\n대화문은 Enter로 줄을 바꿀 수 있습니다.\n예) 가: 주말에 뭐 해요?\n나: 친구를 (     )."}
+                          className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 focus:outline-none focus:border-indigo-500 leading-relaxed"
                         />
                       </div>
 
@@ -569,25 +759,46 @@ export default function AdminPage() {
                         })}
                       </div>
 
-                      <button
-                        type="submit"
-                        disabled={savingQuestion}
-                        className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 font-bold text-sm"
-                      >
-                        {savingQuestion ? "저장 중..." : "+ 문제 저장하기"}
-                      </button>
+                      <div className="flex gap-2">
+                        <button
+                          type="submit"
+                          disabled={savingQuestion}
+                          className={`flex-1 py-3 rounded-xl disabled:opacity-50 font-bold text-sm transition ${
+                            editingQuestionId
+                              ? "bg-amber-500 hover:bg-amber-400 text-slate-950"
+                              : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                          }`}
+                        >
+                          {savingQuestion
+                            ? "저장 중..."
+                            : editingQuestionId
+                            ? "문제 수정 완료"
+                            : "+ 문제 저장하기"}
+                        </button>
+
+                        {editingQuestionId && (
+                          <button
+                            type="button"
+                            onClick={resetQuestionForm}
+                            className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm"
+                          >
+                            취소
+                          </button>
+                        )}
+                      </div>
                     </form>
                   ) : (
                     <div className="space-y-3">
                       <p className="text-xs text-slate-400 leading-relaxed">
                         엑셀에서 <b>[유형(단어/문법) | 문제 | 보기1 | 보기2 | 보기3 | 보기4 | 정답번호(1~4)]</b>{" "}
                         7개 열을 드래그해서 복사(`Ctrl+C`)한 뒤 아래 칸에 붙여넣기(`Ctrl+V`)하세요.
+                        (대화문 줄바꿈은 <code>\n</code>으로 넣을 수 있습니다.)
                       </p>
                       <textarea
                         rows={6}
                         value={bulkText}
                         onChange={(e) => setBulkText(e.target.value)}
-                        placeholder={`단어\t사과를 (   ).\t먹어요\t가요\t봐요\t자요\t1\n문법\t학교(   ) 갑니다.\t이\t가\t에\t을\t3`}
+                        placeholder={`단어\t사과를 (     ).\t먹어요\t가요\t봐요\t자요\t1\n문법\t가: 주말에 뭐 해요?\\n나: 친구를 (     ).\t만나기로 했어요\t만난 적이 있어요\t만나도 돼요\t만나지 마세요\t1`}
                         className="w-full p-3.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-mono"
                       />
                       <button
@@ -614,65 +825,89 @@ export default function AdminPage() {
                     </p>
                   ) : (
                     <div className="space-y-3">
-                      {questions.map((q, idx) => (
-                        <div
-                          key={q.id}
-                          className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="space-y-1">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-bold text-slate-400">
-                                  Q{idx + 1}.
-                                </span>
-                                <span
-                                  className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                    q.category === "grammar"
-                                      ? "bg-amber-500/20 text-amber-300"
-                                      : "bg-sky-500/20 text-sky-300"
-                                  }`}
-                                >
-                                  {q.category === "grammar" ? "문법" : "단어"}
-                                </span>
-                                <span className="text-xs text-slate-500">
-                                  {q.timeLimit || 20}초
-                                </span>
+                      {questions.map((q, idx) => {
+                        const isEditing = editingQuestionId === q.id;
+                        return (
+                          <div
+                            key={q.id}
+                            className={`p-4 rounded-xl border space-y-3 transition ${
+                              isEditing
+                                ? "bg-amber-500/10 border-amber-400/70"
+                                : "bg-slate-950 border-slate-800"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="space-y-1.5 min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-bold text-slate-400">
+                                    Q{idx + 1}.
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-xs font-bold ${
+                                      q.category === "grammar"
+                                        ? "bg-amber-500/20 text-amber-300"
+                                        : "bg-sky-500/20 text-sky-300"
+                                    }`}
+                                  >
+                                    {q.category === "grammar" ? "문법" : "단어"}
+                                  </span>
+                                  <span className="text-xs text-slate-500">
+                                    {q.timeLimit || 20}초
+                                  </span>
+                                  {isEditing && (
+                                    <span className="px-2 py-0.5 rounded bg-amber-400/20 text-amber-300 text-xs font-bold">
+                                      수정 중
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="font-bold text-base leading-relaxed whitespace-pre-wrap break-words">
+                                  {q.question}
+                                </p>
                               </div>
-                              <p className="font-bold text-base">{q.question}</p>
+
+                              <div className="flex items-center gap-1 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditQuestion(q)}
+                                  title="문제 수정"
+                                  className="p-2 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-amber-500/10 transition"
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openDeleteQuestionModal(q)}
+                                  title="문제 삭제"
+                                  className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
                             </div>
 
-                            <button
-                              type="button"
-                              onClick={() => openDeleteQuestionModal(q)}
-                              title="문제 삭제"
-                              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 shrink-0 transition"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                              {q.options.map((opt, oIdx) => {
+                                const correct = oIdx === q.answerIndex;
+                                return (
+                                  <div
+                                    key={oIdx}
+                                    className={`px-3 py-2 rounded-lg flex items-center gap-1.5 ${
+                                      correct
+                                        ? "bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 font-bold"
+                                        : "bg-slate-900 text-slate-400"
+                                    }`}
+                                  >
+                                    {correct && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
+                                    <span className="whitespace-pre-wrap break-words">
+                                      {oIdx + 1}. {opt}
+                                    </span>
+                                  </div>
+                                );
+                              })}
+                            </div>
                           </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                            {q.options.map((opt, oIdx) => {
-                              const correct = oIdx === q.answerIndex;
-                              return (
-                                <div
-                                  key={oIdx}
-                                  className={`px-3 py-2 rounded-lg flex items-center gap-1.5 ${
-                                    correct
-                                      ? "bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 font-bold"
-                                      : "bg-slate-900 text-slate-400"
-                                  }`}
-                                >
-                                  {correct && <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />}
-                                  <span className="truncate">
-                                    {oIdx + 1}. {opt}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -711,8 +946,8 @@ export default function AdminPage() {
                   단원과 포함된 모든 문제가 함께 삭제됩니다.
                 </p>
               ) : (
-                <p className="text-slate-300 line-clamp-2">
-                  <span className="font-bold text-white">"{deleteTarget.question.question}"</span>{" "}
+                <p className="text-slate-300 line-clamp-3 whitespace-pre-wrap">
+                  <span className="font-bold text-white">&quot;{deleteTarget.question.question}&quot;</span>{" "}
                   문제를 삭제합니다.
                 </p>
               )}

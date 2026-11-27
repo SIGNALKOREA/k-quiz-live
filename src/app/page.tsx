@@ -1,30 +1,83 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight,
   Award,
+  Check,
+  Copy,
   Database,
   GraduationCap,
+  QrCode,
   Smartphone,
   Sparkles,
+  X,
   Zap,
 } from "lucide-react";
 
 export default function HomePage() {
+  const [showQrModal, setShowQrModal] = useState(false);
+  const [siteUrl, setSiteUrl] = useState("");
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setSiteUrl(window.location.origin);
+    }
+  }, []);
+
+  // ESC 키로 팝업 닫기
+  useEffect(() => {
+    if (!showQrModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowQrModal(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showQrModal]);
+
+  const handleCopyUrl = async () => {
+    if (!siteUrl) return;
+    try {
+      await navigator.clipboard.writeText(siteUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      alert("주소 복사에 실패했습니다.");
+    }
+  };
+
   return (
     <main className="min-h-screen bg-slate-950 text-white px-6 py-12 md:py-16 flex flex-col justify-center">
       <div className="max-w-6xl w-full mx-auto space-y-10">
         {/* 상단 헤더 */}
-        <header className="text-center space-y-3">
+        <header className="text-center space-y-4">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-bold">
             <Sparkles className="w-3.5 h-3.5" />
             한국어 수업 · 시험 대비 통합 허브
           </div>
+
           <h1 className="text-4xl md:text-5xl font-black tracking-tight">
             K-Quiz & TOPIK
           </h1>
+
           <p className="text-slate-400 text-sm md:text-base max-w-xl mx-auto">
             실시간 교실 스피드 퀴즈부터 TOPIK I·II 기출 유형별 집중 연습까지 한 곳에서 바로 시작하세요.
           </p>
+
+          {/* 교사용 QR 팝업 열기 버튼 */}
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className="inline-flex items-center gap-2.5 px-5 py-2.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-indigo-400 text-sm font-bold text-white shadow-lg transition cursor-pointer"
+            >
+              <QrCode className="w-4 h-4 text-indigo-300" />
+              학생 접속용 QR 코드 크게 보기
+            </button>
+          </div>
         </header>
 
         {/* 메인 프로그램 3열 (동일 형식 카드) */}
@@ -154,7 +207,7 @@ export default function HomePage() {
               <div className="min-w-0">
                 <h3 className="font-bold text-base text-white">교사용 DB 관리</h3>
                 <p className="text-xs text-slate-400 truncate">
-                  카훗 퀴즈의 급수·단원과 문제를 등록하거나 삭제합니다.
+                  카훗 퀴즈의 급수·단원과 문제를 등록하거나 수정·삭제합니다.
                 </p>
               </div>
             </div>
@@ -162,6 +215,82 @@ export default function HomePage() {
           </Link>
         </section>
       </div>
+
+      {/* 대형 QR 코드 팝업 모달 */}
+      {showQrModal && (
+        <div
+          onClick={() => setShowQrModal(false)}
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-7 md:p-8 text-center space-y-6 shadow-2xl"
+          >
+            <button
+              type="button"
+              onClick={() => setShowQrModal(false)}
+              aria-label="닫기"
+              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div className="space-y-1.5 pt-1">
+              <p className="text-xs font-extrabold tracking-widest uppercase text-indigo-400">
+                K-Quiz & TOPIK
+              </p>
+              <h2 className="text-2xl font-black text-white">
+                카메라로 스캔해서 접속하세요
+              </h2>
+              <p className="text-xs text-slate-400">
+                학생들이 메인 허브 페이지로 바로 들어올 수 있습니다.
+              </p>
+            </div>
+
+            {/* 대형 고대비 QR 박스 */}
+            <div className="bg-white p-6 rounded-3xl inline-flex items-center justify-center shadow-inner">
+              {siteUrl ? (
+                <QRCodeSVG
+                  value={siteUrl}
+                  size={280}
+                  level="M"
+                  className="w-60 h-60 sm:w-72 sm:h-72"
+                />
+              ) : (
+                <div className="w-60 h-60 sm:w-72 sm:h-72 flex items-center justify-center text-slate-400 text-sm">
+                  QR 생성 중...
+                </div>
+              )}
+            </div>
+
+            {/* URL 표시 & 복사 버튼 */}
+            <div className="flex items-center gap-2 p-2.5 rounded-2xl bg-slate-950 border border-slate-800">
+              <span className="flex-1 text-xs font-mono text-slate-300 truncate px-2 text-left">
+                {siteUrl}
+              </span>
+              <button
+                type="button"
+                onClick={handleCopyUrl}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition cursor-pointer ${
+                  copied
+                    ? "bg-emerald-600 text-white"
+                    : "bg-indigo-600 hover:bg-indigo-500 text-white"
+                }`}
+              >
+                {copied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> 복사됨
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" /> 주소 복사
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

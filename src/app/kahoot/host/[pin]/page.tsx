@@ -363,21 +363,27 @@ function HostRoomContent() {
           </div>
         </div>
 
-        {/* 문제 본문 (정답 공개 후에도 그대로 유지되어 설명 가능) */}
-        <div className="max-w-4xl w-full mx-auto text-center my-8">
-          <h2 className="text-4xl md:text-5xl font-extrabold leading-tight">
-            {currentQ.question}
-          </h2>
-          {isRevealed && (
-            <p className="mt-4 text-sm text-slate-400">
-              정답과 오답을 설명한 뒤 우측 상단의{" "}
-              <b className="text-white">
-                {isLastQuestion ? "최종 순위 보기" : "중간 순위 보기"}
-              </b>{" "}
-              버튼을 눌러주세요.
-            </p>
-          )}
-        </div>
+        {/* 문제 본문 (단문은 중앙 크게 / 2줄 이상 대화문은 왼쪽 정렬 카드) */}
+<div className="max-w-4xl w-full mx-auto text-center my-8">
+  <h2
+  className={`font-extrabold leading-snug whitespace-pre-wrap ${
+    currentQ.question.includes("\n")
+      ? "text-3xl md:text-4xl inline-block text-left bg-slate-900/80 border border-slate-800 rounded-3xl px-8 py-6 shadow-xl"
+      : "text-4xl md:text-5xl"
+  }`}
+>
+  {currentQ.question}
+</h2>
+  {isRevealed && (
+    <p className="mt-4 text-sm text-slate-400">
+      정답과 오답을 설명한 뒤 우측 상단의{" "}
+      <b className="text-white">
+        {isLastQuestion ? "최종 순위 보기" : "중간 순위 보기"}
+      </b>{" "}
+      버튼을 눌러주세요.
+    </p>
+  )}
+</div>
 
         {/* 4개 보기 카드 (정답 공개 시 애니메이션 + 선택 인원 표시) */}
         <div className="max-w-5xl w-full mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
