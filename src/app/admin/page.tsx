@@ -20,7 +20,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   FileSpreadsheet,
-  Lock,
   Pencil,
   Play,
   Plus,
@@ -36,10 +35,6 @@ type DeleteTarget =
   | { type: "question"; question: Question };
 
 export default function AdminPage() {
-  // 페이지 진입 PIN 인증 상태
-  const [unlocked, setUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState("");
-
   // 단원(과) 상태 (추가 & 수정 공용)
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [selectedLessonId, setSelectedLessonId] = useState<string | null>(null);
@@ -72,12 +67,6 @@ export default function AdminPage() {
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deletePinInput, setDeletePinInput] = useState("");
   const [deleting, setDeleting] = useState(false);
-
-  useEffect(() => {
-    if (typeof window !== "undefined" && sessionStorage.getItem("admin_unlocked") === "true") {
-      setUnlocked(true);
-    }
-  }, []);
 
   // 단원 폼 초기화 (수정 모드 해제 포함)
   const resetLessonForm = () => {
@@ -115,29 +104,17 @@ export default function AdminPage() {
   };
 
   useEffect(() => {
-    if (unlocked) {
-      fetchLessons();
-    }
-  }, [unlocked]);
+    fetchLessons();
+  }, []);
 
   useEffect(() => {
     resetQuestionForm();
-    if (unlocked && selectedLessonId) {
+    if (selectedLessonId) {
       fetchQuestions(selectedLessonId);
     } else {
       setQuestions([]);
     }
-  }, [unlocked, selectedLessonId]);
-
-  const handleUnlock = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (pinInput === ADMIN_PIN) {
-      setUnlocked(true);
-      sessionStorage.setItem("admin_unlocked", "true");
-    } else {
-      alert("관리자 PIN 번호가 올바르지 않습니다.");
-    }
-  };
+  }, [selectedLessonId]);
 
   // 단원 수정 시작 (기존 급수·과·제목을 폼으로 불러오기)
   const handleStartEditLesson = (e: React.MouseEvent, lesson: Lesson) => {
@@ -360,43 +337,6 @@ export default function AdminPage() {
     }
   };
 
-  // PIN 잠금 화면
-  if (!unlocked) {
-    return (
-      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-        <form
-          onSubmit={handleUnlock}
-          className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-8 space-y-5"
-        >
-          <div className="w-12 h-12 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center mx-auto">
-            <Lock className="w-6 h-6" />
-          </div>
-          <div className="text-center">
-            <h1 className="text-xl font-bold">교사용 DB 관리 잠금</h1>
-            <p className="text-sm text-slate-400 mt-1">관리자 PIN 번호를 입력하세요</p>
-          </div>
-          <input
-            type="password"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="PIN 번호 입력"
-            className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-xl tracking-widest focus:outline-none focus:border-indigo-500"
-            autoFocus
-          />
-          <button
-            type="submit"
-            className="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold"
-          >
-            잠금 해제
-          </button>
-          <Link href="/" className="block text-center text-xs text-slate-500 hover:text-slate-300">
-            ← 메인으로 돌아가기
-          </Link>
-        </form>
-      </main>
-    );
-  }
-
   const selectedLesson = lessons.find((l) => l.id === selectedLessonId) || null;
 
   return (
@@ -408,7 +348,7 @@ export default function AdminPage() {
             href="/"
             className="text-slate-400 hover:text-white flex items-center gap-2 text-sm"
           >
-            <ArrowLeft className="w-4 h-4" /> 메인으로
+            <ArrowLeft className="w-4 h-4" /> 메인으로 (자동 잠금)
           </Link>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -651,7 +591,6 @@ export default function AdminPage() {
 
                   {tab === "single" ? (
                     <form onSubmit={handleSaveQuestion} className="space-y-4">
-                      {/* 수정 모드 안내 배너 */}
                       {editingQuestionId && (
                         <div className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold">
                           <span className="flex items-center gap-1.5">

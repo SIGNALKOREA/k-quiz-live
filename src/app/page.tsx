@@ -25,6 +25,7 @@ export default function HomePage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       setSiteUrl(window.location.origin);
+      sessionStorage.removeItem("admin_unlocked");
     }
   }, []);
 

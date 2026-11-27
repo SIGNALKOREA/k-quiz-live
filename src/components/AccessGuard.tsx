@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -20,6 +20,7 @@ import {
 import {
   ArrowLeft,
   Check,
+  CheckCircle2,
   Clock,
   KeyRound,
   Lock,
@@ -29,6 +30,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserPlus,
+  X,
   XCircle,
 } from "lucide-react";
 
@@ -46,9 +48,10 @@ export default function AccessGuard({
   const [checking, setChecking] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  // 로컬 저장 로그인 정보
+  // 로컬 저장 로그인 정보 (onSnapshot에서 최신 해시를 안전하게 참조하기 위해 ref 병행)
   const [savedDocId, setSavedDocId] = useState<string | null>(null);
-  const [savedPwHash, setSavedPwHash] = useState<string | null>(null);
+  const savedPwHashRef = useRef<string | null>(null);
+  const pendingPwHashRef = useRef<string | null>(null);
   const [userRecord, setUserRecord] = useState<AccessUser | null>(null);
   const [authError, setAuthError] = useState("");
 
@@ -62,9 +65,28 @@ export default function AccessGuard({
   const [adminPinInput, setAdminPinInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // 학생 본인 비밀번호 변경 모달 상태
+  const [showPwModal, setShowPwModal] = useState(false);
+  const [currentPw, setCurrentPw] = useState("");
+  const [newPw, setNewPw] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [pwError, setPwError] = useState("");
+  const [pwDone, setPwDone] = useState(false);
+  const [changingPw, setChangingPw] = useState(false);
+
   useEffect(() => {
     setRequestScopes([requiredScope]);
   }, [requiredScope]);
+
+  // ESC 키로 비밀번호 변경 모달 닫기
+  useEffect(() => {
+    if (!showPwModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closePwModal();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [showPwModal]);
 
   // 초기 세션/로컬스토리지 확인
   useEffect(() => {
@@ -79,8 +101,8 @@ export default function AccessGuard({
     const storedId = localStorage.getItem(STORAGE_ID_KEY);
     const storedPw = localStorage.getItem(STORAGE_PW_KEY);
     if (storedId && storedPw) {
+      savedPwHashRef.current = storedPw;
       setSavedDocId(storedId);
-      setSavedPwHash(storedPw);
     } else {
       setChecking(false);
     }
@@ -88,7 +110,7 @@ export default function AccessGuard({
 
   // Firestore 실시간 구독
   useEffect(() => {
-    if (isAdmin || !savedDocId || !savedPwHash) return;
+    if (isAdmin || !savedDocId || !savedPwHashRef.current) return;
 
     setChecking(true);
     const ref = doc(db, "access_users", savedDocId);
@@ -98,8 +120,9 @@ export default function AccessGuard({
         if (!snap.exists()) {
           localStorage.removeItem(STORAGE_ID_KEY);
           localStorage.removeItem(STORAGE_PW_KEY);
+          savedPwHashRef.current = null;
+          pendingPwHashRef.current = null;
           setSavedDocId(null);
-          setSavedPwHash(null);
           setUserRecord(null);
           setAuthError("등록되지 않았거나 삭제된 계정입니다.");
           setChecking(false);
@@ -107,13 +130,18 @@ export default function AccessGuard({
         }
 
         const data = { id: snap.id, ...snap.data() } as AccessUser;
-        if (data.passwordHash !== savedPwHash) {
+        const currentValidHash = savedPwHashRef.current;
+        const pendingHash = pendingPwHashRef.current;
+
+        if (data.passwordHash !== currentValidHash && data.passwordHash !== pendingHash) {
           localStorage.removeItem(STORAGE_ID_KEY);
           localStorage.removeItem(STORAGE_PW_KEY);
+          savedPwHashRef.current = null;
+          pendingPwHashRef.current = null;
           setSavedDocId(null);
-          setSavedPwHash(null);
           setUserRecord(null);
-          setAuthError("비밀번호가 변경되었습니다. 다시 로그인해 주세요.");
+          setShowPwModal(false);
+          setAuthError("비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.");
           setChecking(false);
           return;
         }
@@ -129,7 +157,7 @@ export default function AccessGuard({
     );
 
     return () => unsub();
-  }, [isAdmin, savedDocId, savedPwHash]);
+  }, [isAdmin, savedDocId]);
 
   const toggleRequestScope = (scope: AccessScope) => {
     setRequestScopes((prev) =>
@@ -137,12 +165,81 @@ export default function AccessGuard({
     );
   };
 
+  const openPwModal = () => {
+    setCurrentPw("");
+    setNewPw("");
+    setConfirmPw("");
+    setPwError("");
+    setPwDone(false);
+    setShowPwModal(true);
+  };
+
+  const closePwModal = () => {
+    setShowPwModal(false);
+    setCurrentPw("");
+    setNewPw("");
+    setConfirmPw("");
+    setPwError("");
+    setPwDone(false);
+  };
+
+  // 본인 비밀번호 변경 처리
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userRecord) return;
+
+    if (!currentPw.trim()) {
+      setPwError("현재 비밀번호를 입력해 주세요.");
+      return;
+    }
+    if (hashAccessPassword(currentPw) !== userRecord.passwordHash) {
+      setPwError("현재 비밀번호가 일치하지 않습니다.");
+      return;
+    }
+    if (newPw.trim().length < 4) {
+      setPwError("새 비밀번호는 4자리 이상으로 입력해 주세요.");
+      return;
+    }
+    if (newPw !== confirmPw) {
+      setPwError("새 비밀번호 확인이 일치하지 않습니다.");
+      return;
+    }
+    if (currentPw.trim() === newPw.trim()) {
+      setPwError("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
+      return;
+    }
+
+    const nextHash = hashAccessPassword(newPw);
+    setChangingPw(true);
+    setPwError("");
+    // onSnapshot이 새 해시를 수신해도 현재 기기에서 로그아웃되지 않도록 먼저 등록
+    pendingPwHashRef.current = nextHash;
+
+    try {
+      await updateDoc(doc(db, "access_users", userRecord.id), {
+        passwordHash: nextHash,
+        updatedAt: Date.now(),
+      });
+      localStorage.setItem(STORAGE_PW_KEY, nextHash);
+      savedPwHashRef.current = nextHash;
+      pendingPwHashRef.current = null;
+      setPwDone(true);
+    } catch (err) {
+      pendingPwHashRef.current = null;
+      setPwError(`비밀번호 변경 오류: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setChangingPw(false);
+    }
+  };
+
   const handleLogout = () => {
     localStorage.removeItem(STORAGE_ID_KEY);
     localStorage.removeItem(STORAGE_PW_KEY);
+    savedPwHashRef.current = null;
+    pendingPwHashRef.current = null;
     setSavedDocId(null);
-    setSavedPwHash(null);
     setUserRecord(null);
+    setShowPwModal(false);
     setAuthError("");
   };
 
@@ -172,8 +269,8 @@ export default function AccessGuard({
 
       localStorage.setItem(STORAGE_ID_KEY, docId);
       localStorage.setItem(STORAGE_PW_KEY, pwHash);
+      savedPwHashRef.current = pwHash;
       setSavedDocId(docId);
-      setSavedPwHash(pwHash);
     } catch (err) {
       setAuthError(`로그인 오류: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -223,8 +320,8 @@ export default function AccessGuard({
       await setDoc(ref, newUser);
       localStorage.setItem(STORAGE_ID_KEY, docId);
       localStorage.setItem(STORAGE_PW_KEY, pwHash);
+      savedPwHashRef.current = pwHash;
       setSavedDocId(docId);
-      setSavedPwHash(pwHash);
     } catch (err) {
       setAuthError(`요청 저장 오류: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -285,6 +382,123 @@ export default function AccessGuard({
     }
   };
 
+  // 비밀번호 변경 팝업 모달
+  const passwordModal = showPwModal && userRecord && (
+    <div
+      onClick={closePwModal}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-sm bg-slate-900 border border-slate-700 rounded-3xl p-6 space-y-5 shadow-2xl text-white"
+      >
+        <button
+          type="button"
+          onClick={closePwModal}
+          aria-label="닫기"
+          className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
+        >
+          <X className="w-4 h-4" />
+        </button>
+
+        {pwDone ? (
+          <div className="text-center space-y-4 py-2">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-xl font-black">비밀번호가 변경되었습니다</h2>
+              <p className="text-xs text-slate-400">
+                다음 로그인부터 새 비밀번호를 사용해 주세요.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={closePwModal}
+              className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm cursor-pointer"
+            >
+              확인
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                <KeyRound className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-black">비밀번호 변경</h2>
+                <p className="text-xs text-slate-400 font-mono">{userRecord.loginId}</p>
+              </div>
+            </div>
+
+            {pwError && (
+              <p className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold text-center">
+                {pwError}
+              </p>
+            )}
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">현재 비밀번호</label>
+                <input
+                  type="password"
+                  value={currentPw}
+                  onChange={(e) => setCurrentPw(e.target.value)}
+                  placeholder="현재 비밀번호 입력"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                  autoFocus
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">
+                  새 비밀번호 (4자리 이상)
+                </label>
+                <input
+                  type="password"
+                  value={newPw}
+                  onChange={(e) => setNewPw(e.target.value)}
+                  placeholder="새 비밀번호 입력"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">새 비밀번호 확인</label>
+                <input
+                  type="password"
+                  value={confirmPw}
+                  onChange={(e) => setConfirmPw(e.target.value)}
+                  placeholder="새 비밀번호 다시 입력"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={closePwModal}
+                disabled={changingPw}
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                disabled={changingPw}
+                className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold text-sm cursor-pointer"
+              >
+                {changingPw ? "변경 중..." : "변경 저장"}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+
   if (checking) {
     return (
       <main className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
@@ -327,21 +541,32 @@ export default function AccessGuard({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="text-slate-400 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" /> 로그아웃
-            </button>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={openPwModal}
+                className="text-slate-400 hover:text-indigo-300 flex items-center gap-1 font-semibold transition cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> 비밀번호 변경
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="text-slate-400 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" /> 로그아웃
+              </button>
+            </div>
           </div>
         </div>
         {children}
+        {passwordModal}
       </>
     );
   }
 
-  // 3) 승인된 회원이지만 "이 영역"의 권한이 없는 경우 (예: TOPIK I만 승인 → TOPIK II 진입)
+  // 3) 승인된 회원이지만 "이 영역"의 권한이 없는 경우
   if (userRecord && userRecord.status === "approved" && !isAccessExpired(userRecord)) {
     const allowedScopes = getEffectiveScopes(userRecord);
     const alreadyRequestedThis = (userRecord.requestedScopes || []).includes(requiredScope);
@@ -364,7 +589,6 @@ export default function AccessGuard({
             </p>
           </div>
 
-          {/* 현재 이용 가능한 영역 바로가기 */}
           <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2.5 text-left">
             <p className="text-xs font-bold text-slate-400">
               현재 이용 가능한 영역 ({getRemainingText(userRecord)})
@@ -406,19 +630,29 @@ export default function AccessGuard({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-sm text-slate-200 cursor-pointer"
-            >
-              다른 ID로 로그인
-            </button>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={openPwModal}
+                className="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <KeyRound className="w-3.5 h-3.5" /> 비밀번호 변경
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs text-slate-200 cursor-pointer"
+              >
+                다른 ID로 로그인
+              </button>
+            </div>
 
             <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
               ← 메인 허브로 돌아가기
             </Link>
           </div>
         </div>
+        {passwordModal}
       </main>
     );
   }
@@ -627,7 +861,6 @@ export default function AccessGuard({
 
         {mode === "request" && (
           <form onSubmit={handleRequestAccess} className="space-y-3.5">
-            {/* 요청할 영역 선택 */}
             <div>
               <label className="block text-xs text-slate-400 mb-1.5">
                 신청할 영역 선택 (복수 선택 가능) *
