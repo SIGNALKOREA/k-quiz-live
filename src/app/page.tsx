@@ -328,8 +328,8 @@ export default function HomePage() {
             </a>
             <span className="text-slate-600 hidden sm:inline">|</span>
             <span className="text-slate-500">
-              © {new Date().getFullYear()} SIGNAL KOREA. All rights reserved.
-            </span>
+  © 2026 SIGNAL KOREA. All rights reserved.
+</span>
           </div>
         </div>
       </footer>
