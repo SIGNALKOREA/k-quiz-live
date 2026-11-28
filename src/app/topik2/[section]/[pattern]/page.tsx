@@ -4,6 +4,7 @@ import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import rawQuestions from "@/data/topik2.json";
+import { useAccess } from "@/components/AccessGuard";
 import { sound } from "@/lib/sound";
 import {
   TOPIK2_LISTENING_PATTERNS,
@@ -19,9 +20,11 @@ import {
   Eye,
   EyeOff,
   FileText,
+  Lock,
   Pause,
   Play,
   RotateCcw,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -43,6 +46,7 @@ function shuffleArray<T>(arr: T[]): T[] {
 function Topik2PracticeContent() {
   const params = useParams<{ section: string; pattern: string }>();
   const searchParams = useSearchParams();
+  const { hasAccess, checking, openAuthModal } = useAccess();
 
   const section: Topik2Section =
     params?.section === "reading"
@@ -52,7 +56,11 @@ function Topik2PracticeContent() {
       : "listening";
   const patternNum = Number(params?.pattern || 1);
   const roundParam = searchParams.get("round");
+  const requestedRoundNum = roundParam ? Number(roundParam) : null;
   const isShuffle = searchParams.get("shuffle") === "1";
+
+  const sectionLabel =
+    section === "listening" ? "듣기" : section === "reading" ? "읽기" : "쓰기";
 
   const patternMeta = useMemo(() => {
     const list =
@@ -64,15 +72,40 @@ function Topik2PracticeContent() {
     return list.find((p) => p.pattern === patternNum);
   }, [section, patternNum]);
 
+  // 현재 유형의 전체 문제 & 회차 목록 계산
+  const patternQuestions = useMemo(() => {
+    return allQuestions.filter((q) => q.section === section && q.pattern === patternNum);
+  }, [section, patternNum]);
+
+  const availableRounds = useMemo(() => {
+    return Array.from(new Set(patternQuestions.map((q) => q.round))).sort((a, b) => a - b);
+  }, [patternQuestions]);
+
+  // 최초 1회차만 무료 공개, 나머지 회차는 승인 필요
+  const freeRound = availableRounds[0] ?? null;
+  const lockedRounds = useMemo(
+    () => availableRounds.filter((r) => r !== freeRound),
+    [availableRounds, freeRound]
+  );
+  const lockedQuestionCount = useMemo(
+    () => patternQuestions.filter((q) => q.round !== freeRound).length,
+    [patternQuestions, freeRound]
+  );
+
+  const isLockedDirectRound =
+    !hasAccess &&
+    requestedRoundNum !== null &&
+    freeRound !== null &&
+    requestedRoundNum !== freeRound;
+
   const initialList = useMemo(() => {
-    const filtered = allQuestions.filter((q) => {
-      if (q.section !== section) return false;
-      if (q.pattern !== patternNum) return false;
-      if (roundParam && q.round !== Number(roundParam)) return false;
+    const filtered = patternQuestions.filter((q) => {
+      if (requestedRoundNum !== null && q.round !== requestedRoundNum) return false;
+      if (!hasAccess && freeRound !== null && q.round !== freeRound) return false;
       return true;
     });
     return isShuffle ? shuffleArray(filtered) : filtered;
-  }, [section, patternNum, roundParam, isShuffle]);
+  }, [patternQuestions, requestedRoundNum, hasAccess, freeRound, isShuffle]);
 
   const [quizList, setQuizList] = useState<Topik2Question[]>(initialList);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -237,6 +270,61 @@ function Topik2PracticeContent() {
     setFinished(false);
   };
 
+  // 로그인된 승인 회원이 잠긴 회차 URL로 들어왔을 때 깜빡임 방지
+  if (checking && requestedRoundNum !== null && requestedRoundNum !== freeRound) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
+        이용 권한을 확인하는 중...
+      </main>
+    );
+  }
+
+  // 잠긴 회차(?round=XX) 직접 진입 차단 화면
+  if (isLockedDirectRound) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+          <div className="w-14 h-14 rounded-2xl bg-amber-500/20 text-amber-300 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-amber-400">
+              TOPIK II · {sectionLabel} 유형 {patternNum}
+            </p>
+            <h1 className="text-2xl font-black">제{requestedRoundNum}회는 승인 후 이용 가능합니다</h1>
+            <p className="text-sm text-slate-400 leading-relaxed">
+              승인 없이도 <b className="text-emerald-300">제{freeRound}회</b>는 무료로 체험할 수 있으며,
+              나머지 {lockedRounds.length}회분은 로그인·승인 후 모두 열립니다.
+            </p>
+          </div>
+          <div className="space-y-2.5">
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm cursor-pointer"
+            >
+              로그인 / 사용 승인 요청하기
+            </button>
+            {freeRound !== null && (
+              <Link
+                href={`/topik2/${section}/${patternNum}?round=${freeRound}`}
+                className="block w-full py-3 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 font-bold text-sm"
+              >
+                제{freeRound}회 무료 체험하러 가기
+              </Link>
+            )}
+            <Link
+              href="/topik2"
+              className="block pt-2 text-xs text-slate-500 hover:text-slate-300"
+            >
+              ← 유형 목록으로 돌아가기
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
   if (quizList.length === 0 || !currentQ) {
     return (
       <main className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 gap-4">
@@ -264,10 +352,13 @@ function Topik2PracticeContent() {
         <div className="w-full max-w-lg bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 animate-quiz-pop shadow-2xl">
           <Trophy className="w-16 h-16 text-amber-400 mx-auto" />
           <div>
-            <p className="text-xs font-bold text-indigo-400 mb-1">
-              TOPIK II · {section === "listening" ? "듣기" : section === "reading" ? "읽기" : "쓰기"} 유형 {patternNum}
+            <p className="text-xs font-bold text-amber-400 mb-1">
+              TOPIK II · {sectionLabel} 유형 {patternNum}
+              {!hasAccess && freeRound !== null && ` · 제${freeRound}회 무료 체험`}
             </p>
-            <h1 className="text-3xl font-black">연습 완료!</h1>
+            <h1 className="text-3xl font-black">
+              {!hasAccess ? "무료 체험 완료!" : "연습 완료!"}
+            </h1>
             <p className="text-sm text-slate-400 mt-1">{patternMeta?.title}</p>
           </div>
 
@@ -299,18 +390,38 @@ function Topik2PracticeContent() {
             </div>
           )}
 
-          <div className="space-y-3 pt-2">
+          {/* 미승인 체험자용 나머지 회차 잠금 해제 배너 */}
+          {!hasAccess && lockedRounds.length > 0 && (
+            <div className="p-5 rounded-2xl bg-indigo-600/15 border border-indigo-400/40 text-left space-y-3">
+              <div className="flex items-center gap-2 text-indigo-200 font-extrabold text-sm">
+                <Lock className="w-4 h-4 text-amber-300 shrink-0" />
+                나머지 {lockedRounds.length}회분 ({lockedQuestionCount}문제) 더 풀기
+              </div>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                제{lockedRounds.join("·")}회 기출 문제와 음원·대본·해설·모범답안은 승인 후 바로 이어서 풀 수 있습니다.
+              </p>
+              <button
+                type="button"
+                onClick={openAuthModal}
+                className="w-full py-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-sm cursor-pointer"
+              >
+                전체 회차 잠금 해제 (로그인 · 승인 요청)
+              </button>
+            </div>
+          )}
+
+          <div className="space-y-3 pt-1">
             {section !== "writing" && wrongCount > 0 && (
               <button
                 onClick={handleRetryWrongOnly}
-                className="w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold flex items-center justify-center gap-2"
+                className="w-full py-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 font-bold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" /> 틀린 {wrongCount}문제만 다시 풀기
               </button>
             )}
             <button
               onClick={handleRetryAll}
-              className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold flex items-center justify-center gap-2"
+              className="w-full py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold flex items-center justify-center gap-2 cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" /> 처음부터 다시 풀기
             </button>
@@ -365,7 +476,7 @@ function Topik2PracticeContent() {
             )}
             <button
               onClick={() => setSfxMuted((m) => !m)}
-              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"
+              className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
               title={sfxMuted ? "효과음 켜기" : "효과음 끄기"}
             >
               {sfxMuted ? (
@@ -385,6 +496,35 @@ function Topik2PracticeContent() {
           />
         </div>
 
+        {/* 미승인 체험 모드 회차 안내 바 (1회차 무료 + 나머지 7회분 잠금 표시) */}
+        {!hasAccess && lockedRounds.length > 0 && (
+          <div className="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-xs font-extrabold flex items-center gap-1">
+                <Sparkles className="w-3 h-3" /> 제{freeRound}회 무료 체험
+              </span>
+              {lockedRounds.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={openAuthModal}
+                  title={`제${r}회 잠금 해제`}
+                  className="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-indigo-400/60 text-slate-500 hover:text-indigo-300 text-xs font-bold flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" /> {r}회
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="text-xs font-bold text-indigo-300 hover:text-indigo-200 underline underline-offset-4 cursor-pointer"
+            >
+              나머지 {lockedRounds.length}회분 열기
+            </button>
+          </div>
+        )}
+
         {/* 문제 본문 카드 */}
         <section className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -393,7 +533,7 @@ function Topik2PracticeContent() {
                 제{currentQ.round}회 · {currentQ.number}번
               </span>
               <span className="text-xs text-slate-400 font-semibold">
-                TOPIK II {section === "listening" ? "듣기" : section === "reading" ? "읽기" : "쓰기"} 유형 {currentQ.pattern}
+                TOPIK II {sectionLabel} 유형 {currentQ.pattern}
               </span>
             </div>
           </div>
@@ -418,14 +558,14 @@ function Topik2PracticeContent() {
                 <div className="flex items-center gap-2.5">
                   <button
                     onClick={togglePlayAudio}
-                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm flex items-center gap-2"
+                    className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-bold text-sm flex items-center gap-2 cursor-pointer"
                   >
                     {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                     {isPlaying ? "일시정지" : "음원 듣기"}
                   </button>
                   <button
                     onClick={replayAudio}
-                    className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold text-xs flex items-center gap-1.5"
+                    className="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" /> 처음부터
                   </button>
@@ -436,7 +576,7 @@ function Topik2PracticeContent() {
                     <button
                       key={rate}
                       onClick={() => setPlaybackRate(rate)}
-                      className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold cursor-pointer ${
                         playbackRate === rate
                           ? "bg-indigo-500 text-white"
                           : "bg-slate-800 text-slate-400 hover:text-white"
@@ -447,7 +587,7 @@ function Topik2PracticeContent() {
                   ))}
                   <button
                     onClick={() => setShowScript((s) => !s)}
-                    className={`ml-1 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 ${
+                    className={`ml-1 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer ${
                       showScript
                         ? "bg-emerald-600 text-white"
                         : "bg-slate-800 text-slate-300 hover:bg-slate-700"
@@ -548,7 +688,7 @@ function Topik2PracticeContent() {
               <button
                 type="button"
                 onClick={() => setShowSampleAnswer((s) => !s)}
-                className="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-500 font-bold text-sm flex items-center justify-center gap-2 transition"
+                className="w-full py-3.5 rounded-xl bg-amber-600 hover:bg-amber-500 font-bold text-sm flex items-center justify-center gap-2 transition cursor-pointer"
               >
                 {showSampleAnswer ? (
                   <>
@@ -607,7 +747,7 @@ function Topik2PracticeContent() {
                     key={idx}
                     onClick={() => handleSelectChoice(idx)}
                     disabled={isAnswered}
-                    className={`p-4 rounded-2xl border text-left transition flex items-center justify-between gap-3 ${styleClass}`}
+                    className={`p-4 rounded-2xl border text-left transition flex items-center justify-between gap-3 cursor-pointer disabled:cursor-default ${styleClass}`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="text-lg font-black text-indigo-300 shrink-0">
@@ -664,7 +804,7 @@ function Topik2PracticeContent() {
               {section === "listening" && !showScript && (
                 <button
                   onClick={() => setShowScript(true)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300"
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300 cursor-pointer"
                 >
                   듣기 대본 펼치기
                 </button>
@@ -682,20 +822,24 @@ function Topik2PracticeContent() {
           <button
             onClick={handlePrev}
             disabled={currentIdx === 0}
-            className="px-5 py-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-35 font-bold text-sm flex items-center gap-2"
+            className="px-5 py-3 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 disabled:opacity-35 font-bold text-sm flex items-center gap-2 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" /> 이전 문제
           </button>
 
           <button
             onClick={handleNext}
-            className={`px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition ${
+            className={`px-6 py-3 rounded-xl font-bold text-sm flex items-center gap-2 shadow-lg transition cursor-pointer ${
               isAnswered || section === "writing"
                 ? "bg-indigo-600 hover:bg-indigo-500 text-white"
                 : "bg-slate-800 hover:bg-slate-700 text-slate-200"
             }`}
           >
-            {currentIdx + 1 < quizList.length ? "다음 문제" : "결과 보기"}
+            {currentIdx + 1 < quizList.length
+              ? "다음 문제"
+              : !hasAccess && lockedRounds.length > 0
+              ? "무료 체험 결과 보기"
+              : "결과 보기"}
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

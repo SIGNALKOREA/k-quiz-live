@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { doc, getDoc, onSnapshot, setDoc, updateDoc } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -29,6 +29,7 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   X,
   XCircle,
@@ -38,22 +39,49 @@ const ADMIN_PIN = process.env.NEXT_PUBLIC_ADMIN_PIN || "1234";
 const STORAGE_ID_KEY = "kquiz_access_id";
 const STORAGE_PW_KEY = "kquiz_access_pw";
 
+interface AccessContextValue {
+  hasAccess: boolean;
+  checking: boolean;
+  isAdmin: boolean;
+  userRecord: AccessUser | null;
+  requiredScope: AccessScope;
+  openAuthModal: () => void;
+}
+
+const AccessContext = createContext<AccessContextValue>({
+  hasAccess: false,
+  checking: false,
+  isAdmin: false,
+  userRecord: null,
+  requiredScope: "topik1",
+  openAuthModal: () => {},
+});
+
+export function useAccess() {
+  return useContext(AccessContext);
+}
+
 export default function AccessGuard({
   requiredScope,
+  allowPreview = false,
   children,
 }: {
   requiredScope: AccessScope;
+  allowPreview?: boolean;
   children: React.ReactNode;
 }) {
   const [checking, setChecking] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
 
-  // 로컬 저장 로그인 정보 (onSnapshot에서 최신 해시를 안전하게 참조하기 위해 ref 병행)
+  // 로컬 저장 로그인 정보
   const [savedDocId, setSavedDocId] = useState<string | null>(null);
   const savedPwHashRef = useRef<string | null>(null);
   const pendingPwHashRef = useRef<string | null>(null);
   const [userRecord, setUserRecord] = useState<AccessUser | null>(null);
   const [authError, setAuthError] = useState("");
+
+  // 무료 체험 모드에서 띄우는 로그인/승인요청 팝업 상태
+  const [authModalOpen, setAuthModalOpen] = useState(false);
 
   // 로그인 / 사용요청 / 관리자 탭 상태
   const [mode, setMode] = useState<"login" | "request" | "admin">("login");
@@ -74,19 +102,32 @@ export default function AccessGuard({
   const [pwDone, setPwDone] = useState(false);
   const [changingPw, setChangingPw] = useState(false);
 
+  const hasAccess =
+    isAdmin || Boolean(userRecord && hasScopeAccess(userRecord, requiredScope));
+
   useEffect(() => {
     setRequestScopes([requiredScope]);
   }, [requiredScope]);
 
-  // ESC 키로 비밀번호 변경 모달 닫기
+  // 승인되면 열려있던 로그인/요청 팝업 자동 닫기
   useEffect(() => {
-    if (!showPwModal) return;
+    if (hasAccess && authModalOpen) {
+      setAuthModalOpen(false);
+    }
+  }, [hasAccess, authModalOpen]);
+
+  // ESC 키로 팝업 닫기
+  useEffect(() => {
+    if (!showPwModal && !authModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closePwModal();
+      if (e.key === "Escape") {
+        if (showPwModal) closePwModal();
+        else if (authModalOpen) setAuthModalOpen(false);
+      }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [showPwModal]);
+  }, [showPwModal, authModalOpen]);
 
   // 초기 세션/로컬스토리지 확인
   useEffect(() => {
@@ -183,7 +224,6 @@ export default function AccessGuard({
     setPwDone(false);
   };
 
-  // 본인 비밀번호 변경 처리
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userRecord) return;
@@ -212,7 +252,6 @@ export default function AccessGuard({
     const nextHash = hashAccessPassword(newPw);
     setChangingPw(true);
     setPwError("");
-    // onSnapshot이 새 해시를 수신해도 현재 기기에서 로그아웃되지 않도록 먼저 등록
     pendingPwHashRef.current = nextHash;
 
     try {
@@ -243,7 +282,6 @@ export default function AccessGuard({
     setAuthError("");
   };
 
-  // 로그인 시도
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     const docId = normalizeAccessId(loginId);
@@ -278,7 +316,6 @@ export default function AccessGuard({
     }
   };
 
-  // 새 사용 요청 신청
   const handleRequestAccess = async (e: React.FormEvent) => {
     e.preventDefault();
     const docId = normalizeAccessId(loginId);
@@ -329,7 +366,6 @@ export default function AccessGuard({
     }
   };
 
-  // 만료/거절 상태에서 재요청 보내기
   const handleReRequest = async () => {
     if (!userRecord) return;
     setSubmitting(true);
@@ -350,7 +386,6 @@ export default function AccessGuard({
     }
   };
 
-  // 승인된 회원이 권한 없는 다른 영역을 추가로 요청 (기존 권한은 유지)
   const handleRequestExtraScope = async () => {
     if (!userRecord) return;
     setSubmitting(true);
@@ -370,13 +405,13 @@ export default function AccessGuard({
     }
   };
 
-  // 관리자 PIN으로 바로 통과
   const handleAdminPass = (e: React.FormEvent) => {
     e.preventDefault();
     if (adminPinInput === ADMIN_PIN) {
       sessionStorage.setItem("admin_unlocked", "true");
       setIsAdmin(true);
       setAuthError("");
+      setAuthModalOpen(false);
     } else {
       setAuthError("관리자 PIN 번호가 올바르지 않습니다.");
     }
@@ -386,7 +421,7 @@ export default function AccessGuard({
   const passwordModal = showPwModal && userRecord && (
     <div
       onClick={closePwModal}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -499,81 +534,26 @@ export default function AccessGuard({
     </div>
   );
 
-  if (checking) {
-    return (
-      <main className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
-        이용 권한을 확인하는 중...
-      </main>
-    );
-  }
+  // 인증/요청/대기 카드 (전체 차단 모드 & 무료 체험 팝업 모드 공용)
+  const renderGateCard = (isModal: boolean) => {
+    // A) 승인된 회원이지만 "이 영역" 권한이 없는 경우
+    if (userRecord && userRecord.status === "approved" && !isAccessExpired(userRecord)) {
+      const allowedScopes = getEffectiveScopes(userRecord);
+      const alreadyRequestedThis = (userRecord.requestedScopes || []).includes(requiredScope);
 
-  // 1) 교사(관리자)는 모든 영역 바로 통과
-  if (isAdmin) {
-    return <>{children}</>;
-  }
+      return (
+        <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl text-white">
+          {isModal && (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(false)}
+              aria-label="닫기"
+              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
 
-  // 2) 승인 완료 + 유효 기간 + 현재 영역 권한 보유 → 통과
-  if (userRecord && hasScopeAccess(userRecord, requiredScope)) {
-    const allowedScopes = getEffectiveScopes(userRecord);
-    return (
-      <>
-        <div className="bg-slate-900/95 border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
-          <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="font-bold text-white truncate">{userRecord.name}</span>
-              <div className="flex items-center gap-1">
-                {allowedScopes.map((sc) => (
-                  <span
-                    key={sc}
-                    className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 font-bold text-[11px]"
-                  >
-                    {ACCESS_SCOPE_LABELS[sc]}
-                  </span>
-                ))}
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
-                {getRemainingText(userRecord)}
-              </span>
-              {userRecord.expiresAt && (
-                <span className="text-slate-500 hidden md:inline">
-                  ~ {formatDateKr(userRecord.expiresAt)}
-                </span>
-              )}
-            </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={openPwModal}
-                className="text-slate-400 hover:text-indigo-300 flex items-center gap-1 font-semibold transition cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5" /> 비밀번호 변경
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="text-slate-400 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer"
-              >
-                <LogOut className="w-3.5 h-3.5" /> 로그아웃
-              </button>
-            </div>
-          </div>
-        </div>
-        {children}
-        {passwordModal}
-      </>
-    );
-  }
-
-  // 3) 승인된 회원이지만 "이 영역"의 권한이 없는 경우
-  if (userRecord && userRecord.status === "approved" && !isAccessExpired(userRecord)) {
-    const allowedScopes = getEffectiveScopes(userRecord);
-    const alreadyRequestedThis = (userRecord.requestedScopes || []).includes(requiredScope);
-
-    return (
-      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
           <div className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center bg-amber-500/20 text-amber-300">
             <ShieldAlert className="w-7 h-7" />
           </div>
@@ -584,8 +564,8 @@ export default function AccessGuard({
             </h1>
             <p className="text-sm text-slate-400 leading-relaxed">
               현재 계정은 아래 승인된 영역만 이용할 수 있습니다.{" "}
-              <b className="text-white">{ACCESS_SCOPE_LABELS[requiredScope]}</b> 이용이 필요하면
-              추가 승인을 요청해 주세요.
+              <b className="text-white">{ACCESS_SCOPE_LABELS[requiredScope]}</b> 전체 회차 이용이
+              필요하면 추가 승인을 요청해 주세요.
             </p>
           </div>
 
@@ -599,6 +579,7 @@ export default function AccessGuard({
                   <Link
                     key={s.key}
                     href={s.href}
+                    onClick={() => setAuthModalOpen(false)}
                     className="px-3 py-1.5 rounded-xl bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-xs font-bold transition"
                   >
                     {s.label} 바로가기 →
@@ -647,26 +628,44 @@ export default function AccessGuard({
               </button>
             </div>
 
-            <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
-              ← 메인 허브로 돌아가기
-            </Link>
+            {isModal ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="block w-full pt-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+              >
+                닫고 1회차 무료 체험 계속하기
+              </button>
+            ) : (
+              <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
+                ← 메인 허브로 돌아가기
+              </Link>
+            )}
           </div>
         </div>
-        {passwordModal}
-      </main>
-    );
-  }
+      );
+    }
 
-  // 4) 승인 대기 / 기간 만료 / 사용 중지 상태
-  if (userRecord) {
-    const expired = userRecord.status === "approved" && isAccessExpired(userRecord);
-    const pending = userRecord.status === "pending";
-    const rejected = userRecord.status === "rejected";
-    const reqList = userRecord.requestedScopes || [];
+    // B) 승인 대기 / 기간 만료 / 사용 중지 상태
+    if (userRecord) {
+      const expired = userRecord.status === "approved" && isAccessExpired(userRecord);
+      const pending = userRecord.status === "pending";
+      const rejected = userRecord.status === "rejected";
+      const reqList = userRecord.requestedScopes || [];
 
-    return (
-      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-        <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl">
+      return (
+        <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-6 shadow-2xl text-white">
+          {isModal && (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(false)}
+              aria-label="닫기"
+              className="absolute top-4 right-4 p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+
           <div
             className={`w-14 h-14 rounded-2xl mx-auto flex items-center justify-center ${
               pending ? "bg-amber-500/20 text-amber-300" : "bg-rose-500/20 text-rose-400"
@@ -687,7 +686,7 @@ export default function AccessGuard({
               {pending && (
                 <>
                   선생님이 <b className="text-white">{userRecord.loginId}</b> 요청을 승인하면
-                  이 화면에서 자동으로 입장됩니다.
+                  잠긴 회차가 자동으로 열립니다.
                 </>
               )}
               {expired && (
@@ -740,28 +739,46 @@ export default function AccessGuard({
               다른 ID로 로그인
             </button>
 
-            <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
-              ← 메인 허브로 돌아가기
-            </Link>
+            {isModal ? (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(false)}
+                className="block w-full pt-2 text-xs text-slate-400 hover:text-white cursor-pointer"
+              >
+                닫고 1회차 무료 체험 계속하기
+              </button>
+            ) : (
+              <Link href="/" className="block pt-2 text-xs text-slate-500 hover:text-slate-300">
+                ← 메인 허브로 돌아가기
+              </Link>
+            )}
           </div>
         </div>
-      </main>
-    );
-  }
+      );
+    }
 
-  // 5) 비로그인 상태 → 로그인 / 사용 요청 / 관리자 PIN 화면
-  return (
-    <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 md:p-8 space-y-6 shadow-2xl">
+    // C) 비로그인 상태 → 로그인 / 사용 요청 / 관리자 PIN
+    return (
+      <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 md:p-8 space-y-6 shadow-2xl text-white max-h-[92vh] overflow-y-auto">
         <div className="flex items-center justify-between">
-          <Link
-            href="/"
-            className="text-slate-400 hover:text-white flex items-center gap-1.5 text-xs font-semibold"
-          >
-            <ArrowLeft className="w-4 h-4" /> 메인으로
-          </Link>
+          {isModal ? (
+            <button
+              type="button"
+              onClick={() => setAuthModalOpen(false)}
+              className="text-slate-400 hover:text-white flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+            >
+              <X className="w-4 h-4" /> 닫기 (1회차 체험)
+            </button>
+          ) : (
+            <Link
+              href="/"
+              className="text-slate-400 hover:text-white flex items-center gap-1.5 text-xs font-semibold"
+            >
+              <ArrowLeft className="w-4 h-4" /> 메인으로
+            </Link>
+          )}
           <span className="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 text-[11px] font-bold">
-            {ACCESS_SCOPE_LABELS[requiredScope]} 전용
+            {ACCESS_SCOPE_LABELS[requiredScope]} 전체 열기
           </span>
         </div>
 
@@ -784,9 +801,9 @@ export default function AccessGuard({
           </h1>
           <p className="text-xs text-slate-400">
             {mode === "login"
-              ? "승인된 이메일(또는 ID)과 비밀번호로 입장하세요."
+              ? "승인된 이메일(또는 ID)로 로그인하면 모든 회차가 열립니다."
               : mode === "request"
-              ? "원하는 영역을 선택해 요청하면 관리자 승인 후 이용할 수 있습니다."
+              ? "원하는 영역을 선택해 요청하면 관리자 승인 후 전체 회차를 이용할 수 있습니다."
               : "관리자 PIN을 입력하면 승인 절차 없이 바로 입장합니다."}
           </p>
         </div>
@@ -972,6 +989,174 @@ export default function AccessGuard({
           </button>
         </div>
       </div>
-    </main>
+    );
+  };
+
+  const contextValue: AccessContextValue = {
+    hasAccess,
+    checking,
+    isAdmin,
+    userRecord,
+    requiredScope,
+    openAuthModal: () => setAuthModalOpen(true),
+  };
+
+  // 승인된 학생 상단 상태 바
+  const approvedTopBar = userRecord && hasAccess && !isAdmin && (
+    <div className="bg-slate-900/95 border-b border-slate-800 px-4 py-2 text-xs text-slate-300">
+      <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span className="font-bold text-white truncate">{userRecord.name}</span>
+          <div className="flex items-center gap-1">
+            {getEffectiveScopes(userRecord).map((sc) => (
+              <span
+                key={sc}
+                className="px-2 py-0.5 rounded-md bg-indigo-500/20 text-indigo-200 font-bold text-[11px]"
+              >
+                {ACCESS_SCOPE_LABELS[sc]}
+              </span>
+            ))}
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 font-bold">
+            {getRemainingText(userRecord)}
+          </span>
+          {userRecord.expiresAt && (
+            <span className="text-slate-500 hidden md:inline">
+              ~ {formatDateKr(userRecord.expiresAt)}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={openPwModal}
+            className="text-slate-400 hover:text-indigo-300 flex items-center gap-1 font-semibold transition cursor-pointer"
+          >
+            <KeyRound className="w-3.5 h-3.5" /> 비밀번호 변경
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-slate-400 hover:text-white flex items-center gap-1 font-semibold transition cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" /> 로그아웃
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  // 무료 체험 모드 (allowPreview = true): 항상 본문을 열고, 미승인 시 상단 안내 바 + 팝업 제공
+  if (allowPreview) {
+    const isPending = userRecord?.status === "pending";
+    const missingThisScope =
+      Boolean(userRecord && userRecord.status === "approved" && !isAccessExpired(userRecord)) &&
+      !hasAccess;
+
+    return (
+      <AccessContext.Provider value={contextValue}>
+        {approvedTopBar}
+
+        {!hasAccess && !checking && (
+          <div className="bg-indigo-950/90 border-b border-indigo-500/30 px-4 py-2 text-xs text-indigo-100">
+            <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                {isPending ? (
+                  <>
+                    <Clock className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      <b className="text-amber-200">승인 대기 중</b> ({userRecord?.loginId}) · 대기하는 동안{" "}
+                      <b>최초 1회차 무료 체험</b>이 가능합니다.
+                    </span>
+                  </>
+                ) : missingThisScope ? (
+                  <>
+                    <ShieldAlert className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      <b className="text-amber-200">{ACCESS_SCOPE_LABELS[requiredScope]} 미승인</b> · 최초 1회차 체험 중 (전체 8회분은 추가 승인 필요)
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="truncate">
+                      <b className="text-amber-200">무료 체험 중</b> · 각 유형 최초 1회차 공개 (나머지 7회분은 승인 후 이용)
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAuthModalOpen(true)}
+                  className="px-3 py-1 rounded-lg bg-indigo-500 hover:bg-indigo-400 text-white font-bold text-xs transition cursor-pointer"
+                >
+                  {isPending
+                    ? "승인 상태 확인"
+                    : missingThisScope
+                    ? `${ACCESS_SCOPE_LABELS[requiredScope]} 추가 요청`
+                    : "전체 회차 열기 (로그인 · 요청)"}
+                </button>
+                {userRecord && (
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="text-slate-300 hover:text-white font-semibold cursor-pointer"
+                  >
+                    로그아웃
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {children}
+
+        {authModalOpen && !hasAccess && (
+          <div
+            onClick={() => setAuthModalOpen(false)}
+            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <div onClick={(e) => e.stopPropagation()} className="w-full max-w-md">
+              {renderGateCard(true)}
+            </div>
+          </div>
+        )}
+
+        {passwordModal}
+      </AccessContext.Provider>
+    );
+  }
+
+  // 전체 차단 모드 (카훗 전용)
+  if (checking) {
+    return (
+      <main className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
+        이용 권한을 확인하는 중...
+      </main>
+    );
+  }
+
+  if (hasAccess) {
+    return (
+      <AccessContext.Provider value={contextValue}>
+        {approvedTopBar}
+        {children}
+        {passwordModal}
+      </AccessContext.Provider>
+    );
+  }
+
+  return (
+    <AccessContext.Provider value={contextValue}>
+      <main className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-6">
+        {renderGateCard(false)}
+        {passwordModal}
+      </main>
+    </AccessContext.Provider>
   );
 }
