@@ -11,7 +11,6 @@ import {
   VocabEntry,
   VocabGrade,
   VocabMeta,
-  VocabQuizMode,
 } from "@/types/vocab";
 import {
   ArrowLeft,
@@ -41,83 +40,13 @@ import {
 const CIRCLE_NUMS = ["①", "②", "③", "④"];
 const GRADES: VocabGrade[] = [1, 2, 3, 4, 5, 6];
 
-type UiLang = "ko" | "en" | "zh" | "vi" | "ja" | "mn" | "th" | "id" | "ru" | "my" | "uz";
 type QuizCountOption = 10 | "all";
 
 interface PendingAutoStart {
   grade: VocabGrade;
   unit: number;
-  mode: VocabQuizMode;
   count: QuizCountOption;
 }
-
-interface ModeOption {
-  value: VocabQuizMode;
-  emoji: string;
-  badgeClass: string;
-  en: string;
-  labels: Record<UiLang, string>;
-}
-
-const MODE_OPTIONS: ModeOption[] = [
-  {
-    value: "auto",
-    emoji: "🎲",
-    badgeClass: "bg-indigo-500/20 border-indigo-400/30",
-    en: "Auto",
-    labels: {
-      ko: "자동",
-      en: "Auto",
-      zh: "自动",
-      vi: "Tự động",
-      ja: "自動",
-      mn: "Автомат",
-      th: "อัตโนมัติ",
-      id: "Otomatis",
-      ru: "Авто",
-      my: "အလိုအလျောက်",
-      uz: "Avto",
-    },
-  },
-  {
-    value: "blank",
-    emoji: "🧩",
-    badgeClass: "bg-teal-500/20 border-teal-400/30",
-    en: "Blank",
-    labels: {
-      ko: "빈칸",
-      en: "Blank",
-      zh: "填空",
-      vi: "Điền từ",
-      ja: "空欄",
-      mn: "Хоосон зай",
-      th: "เติมคำ",
-      id: "Isi Kosong",
-      ru: "Пропуск",
-      my: "ကွက်လပ်ဖြည့်",
-      uz: "Boʻsh joy",
-    },
-  },
-  {
-    value: "pairs",
-    emoji: "🔗",
-    badgeClass: "bg-sky-500/20 border-sky-400/30",
-    en: "Pairs",
-    labels: {
-      ko: "짝꿍",
-      en: "Pairs",
-      zh: "搭配",
-      vi: "Cụm từ",
-      ja: "組み合わせ",
-      mn: "Холбоо үг",
-      th: "คำคู่",
-      id: "Pasangan",
-      ru: "Сочетания",
-      my: "တွဲဖက်",
-      uz: "Birikma",
-    },
-  },
-];
 
 const QTYPE_EMOJI: Record<GeneratedQuestionType, string> = {
   blank: "🧩",
@@ -130,22 +59,6 @@ const QTYPE_EN: Record<GeneratedQuestionType, string> = {
   hint: "Hint",
   pairs: "Pairs",
 };
-
-function detectDeviceLang(): UiLang {
-  if (typeof navigator === "undefined") return "en";
-  const raw = (navigator.languages?.[0] || navigator.language || "en").toLowerCase();
-  if (raw.startsWith("ko")) return "ko";
-  if (raw.startsWith("zh")) return "zh";
-  if (raw.startsWith("vi")) return "vi";
-  if (raw.startsWith("ja")) return "ja";
-  if (raw.startsWith("mn")) return "mn";
-  if (raw.startsWith("th")) return "th";
-  if (raw.startsWith("id")) return "id";
-  if (raw.startsWith("ru")) return "ru";
-  if (raw.startsWith("my")) return "my";
-  if (raw.startsWith("uz")) return "uz";
-  return "en";
-}
 
 function escapeCsv(val: string | number): string {
   const s = String(val ?? "");
@@ -280,6 +193,9 @@ function printUnitPdf(grade: VocabGrade, unitNo: number, entries: VocabEntry[]) 
 }
 
 export default function VocabPage() {
+  const pathname = usePathname();
+  const [origin, setOrigin] = useState("");
+
   const [meta, setMeta] = useState<VocabMeta | null>(null);
   const [metaError, setMetaError] = useState(false);
   const [grade, setGrade] = useState<VocabGrade>(1);
@@ -297,21 +213,15 @@ export default function VocabPage() {
   const [view, setView] = useState<"setup" | "playing" | "finished">("setup");
   const [selectedUnit, setSelectedUnit] = useState<number>(1);
   const [quizScope, setQuizScope] = useState<"unit" | "level">("unit");
+  const [quizCount, setQuizCount] = useState<QuizCountOption>(10);
 
   const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
-  const [modeDropdownOpen, setModeDropdownOpen] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [copiedQr, setCopiedQr] = useState(false);
   const [showWordList, setShowWordList] = useState(false);
   const [hideMode, setHideMode] = useState<"none" | "word" | "guide">("none");
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
-
   const unitDropdownRef = useRef<HTMLDivElement | null>(null);
-  const modeDropdownRef = useRef<HTMLDivElement | null>(null);
-
-  const [mode, setMode] = useState<VocabQuizMode>("auto");
-  const [quizCount, setQuizCount] = useState<QuizCountOption>(10);
-  const [uiLang, setUiLang] = useState<UiLang>("en");
 
   const [questions, setQuestions] = useState<GeneratedVocabQuestion[]>([]);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -320,12 +230,11 @@ export default function VocabPage() {
   const [sfxMuted, setSfxMuted] = useState(false);
 
   useEffect(() => {
-    setUiLang(detectDeviceLang());
+    setOrigin(window.location.origin);
 
     const params = new URLSearchParams(window.location.search);
     const levelParam = Number(params.get("level"));
     const unitParam = Number(params.get("unit"));
-    const modeParam = params.get("mode");
     const countParam = params.get("count");
     const autoStartParam = params.get("autostart");
 
@@ -333,16 +242,11 @@ export default function VocabPage() {
       ? (levelParam as VocabGrade)
       : 1;
     const validUnit = Number.isInteger(unitParam) && unitParam >= 1 ? unitParam : 1;
-    const validMode: VocabQuizMode =
-      modeParam === "auto" || modeParam === "blank" || modeParam === "pairs"
-        ? modeParam
-        : "auto";
     const validCount: QuizCountOption =
       countParam === "all" || countParam === "30" ? "all" : 10;
 
     setGrade(validGrade);
     setSelectedUnit(validUnit);
-    setMode(validMode);
     setQuizCount(validCount);
 
     if (autoStartParam === "1" || autoStartParam === "true") {
@@ -350,7 +254,6 @@ export default function VocabPage() {
       setPendingAutoStart({
         grade: validGrade,
         unit: validUnit,
-        mode: validMode,
         count: validCount,
       });
     }
@@ -410,7 +313,9 @@ export default function VocabPage() {
     if (!pendingAutoStart) return;
     if (!loadedData || loadedData.grade !== pendingAutoStart.grade) return;
 
-    const targets = loadedData.entries.filter((e) => e.u === pendingAutoStart.unit);
+    const targets = loadedData.entries.filter(
+      (e) => Number(e.u) === Number(pendingAutoStart.unit)
+    );
     if (targets.length === 0) {
       setPendingAutoStart(null);
       setView("setup");
@@ -421,7 +326,7 @@ export default function VocabPage() {
     const generated = generateUnitQuiz({
       levelPool: loadedData.entries,
       targetEntries: targets,
-      mode: pendingAutoStart.mode,
+      mode: "auto",
       count,
     });
 
@@ -440,20 +345,16 @@ export default function VocabPage() {
   }, [pendingAutoStart, loadedData]);
 
   useEffect(() => {
-    if (!unitDropdownOpen && !modeDropdownOpen && !qrModalOpen) return;
+    if (!unitDropdownOpen && !qrModalOpen) return;
     const onOutside = (e: MouseEvent) => {
       const target = e.target as Node;
       if (unitDropdownOpen && unitDropdownRef.current && !unitDropdownRef.current.contains(target)) {
         setUnitDropdownOpen(false);
       }
-      if (modeDropdownOpen && modeDropdownRef.current && !modeDropdownRef.current.contains(target)) {
-        setModeDropdownOpen(false);
-      }
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setUnitDropdownOpen(false);
-        setModeDropdownOpen(false);
         setQrModalOpen(false);
       }
     };
@@ -463,7 +364,7 @@ export default function VocabPage() {
       document.removeEventListener("mousedown", onOutside);
       window.removeEventListener("keydown", onKey);
     };
-  }, [unitDropdownOpen, modeDropdownOpen, qrModalOpen]);
+  }, [unitDropdownOpen, qrModalOpen]);
 
   const currentLevelMeta = useMemo(
     () => meta?.levels.find((l) => l.grade === grade) || null,
@@ -471,37 +372,28 @@ export default function VocabPage() {
   );
 
   const currentUnitMeta = useMemo(
-    () => currentLevelMeta?.units.find((u) => u.u === selectedUnit) || null,
+    () => currentLevelMeta?.units.find((u) => Number(u.u) === Number(selectedUnit)) || null,
     [currentLevelMeta, selectedUnit]
   );
 
   const unitEntries = useMemo(
-    () => levelEntries.filter((e) => e.u === selectedUnit),
+    () => levelEntries.filter((e) => Number(e.u) === Number(selectedUnit)),
     [levelEntries, selectedUnit]
   );
 
-  const selectedModeMeta = MODE_OPTIONS.find((m) => m.value === mode) || MODE_OPTIONS[0];
   const isTopik1 = grade <= 2;
 
-  const pathname = usePathname();
-  const [origin, setOrigin] = useState("");
-
-    useEffect(() => {
-      setOrigin(window.location.origin);
-    }, []);
-
   const shareQuizUrl = useMemo(() => {
-  if (!origin) return "";
-  const params = new URLSearchParams({
-    level: String(grade),
-    unit: String(selectedUnit),
-    mode,
-    count: String(quizCount),
-    autostart: "1",
-  });
-  const safePath = pathname && pathname !== "/" ? pathname : "/vocab";
-  return `${origin}${safePath}?${params.toString()}`;
-}, [origin, pathname, grade, selectedUnit, mode, quizCount]);
+    if (!origin) return "";
+    const params = new URLSearchParams({
+      level: String(grade),
+      unit: String(selectedUnit),
+      count: String(quizCount),
+      autostart: "1",
+    });
+    const safePath = pathname && pathname !== "/" ? pathname : "/vocab";
+    return `${origin}${safePath}?${params.toString()}`;
+  }, [origin, pathname, grade, selectedUnit, quizCount]);
 
   const qrImageUrl = useMemo(() => {
     if (!shareQuizUrl) return "";
@@ -549,14 +441,13 @@ export default function VocabPage() {
     const generated = generateUnitQuiz({
       levelPool: levelEntries,
       targetEntries: targets,
-      mode: opts?.retryEntries ? "auto" : mode,
+      mode: "auto",
       count,
     });
 
     if (generated.length === 0) return;
 
     setUnitDropdownOpen(false);
-    setModeDropdownOpen(false);
     setQrModalOpen(false);
     setQuestions(generated);
     setCurrentIdx(0);
@@ -603,7 +494,6 @@ export default function VocabPage() {
       setSelectedChoice(saved ? saved.choice : null);
     }
   };
-
 
   if (metaError) {
     return (
@@ -719,10 +609,7 @@ export default function VocabPage() {
                   <button
                     type="button"
                     disabled={!currentLevelMeta}
-                    onClick={() => {
-                      setModeDropdownOpen(false);
-                      setUnitDropdownOpen((o) => !o);
-                    }}
+                    onClick={() => setUnitDropdownOpen((o) => !o)}
                     className="w-full px-4 py-3 rounded-2xl bg-slate-950 border border-slate-700 hover:border-slate-500 flex items-center justify-between gap-2 transition cursor-pointer disabled:opacity-50"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -752,7 +639,7 @@ export default function VocabPage() {
                   {unitDropdownOpen && currentLevelMeta && (
                     <div className="absolute left-0 right-0 mt-2 z-30 p-1.5 rounded-2xl bg-[#0D1324] border border-white/15 shadow-2xl max-h-72 overflow-y-auto space-y-1">
                       {currentLevelMeta.units.map((unit) => {
-                        const active = unit.u === selectedUnit;
+                        const active = Number(unit.u) === Number(selectedUnit);
                         return (
                           <button
                             key={unit.u}
@@ -812,85 +699,14 @@ export default function VocabPage() {
               </div>
             </div>
 
-            {/* Step 3: Mode Dropdown + Question Count */}
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2.5 items-center">
-              <div ref={modeDropdownRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setUnitDropdownOpen(false);
-                    setModeDropdownOpen((o) => !o);
-                  }}
-                  className="w-full px-3 py-2.5 rounded-2xl bg-slate-950 border border-slate-700 hover:border-slate-500 flex items-center justify-between gap-2 cursor-pointer"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-8 h-8 rounded-lg border text-base flex items-center justify-center shrink-0 ${selectedModeMeta.badgeClass}`}
-                    >
-                      {selectedModeMeta.emoji}
-                    </span>
-                    <div className="text-left min-w-0">
-                      <span className="text-sm font-black text-white">
-                        {selectedModeMeta.en}
-                      </span>
-                      {uiLang !== "en" && (
-                        <span className="text-xs text-indigo-300 font-semibold ml-1.5">
-                          · {selectedModeMeta.labels[uiLang]}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <ChevronDown
-                    className={`w-4 h-4 text-slate-400 transition-transform ${
-                      modeDropdownOpen ? "rotate-180" : ""
-                    }`}
-                  />
-                </button>
-
-                {modeDropdownOpen && (
-                  <div className="absolute left-0 right-0 mt-2 z-30 p-1.5 rounded-2xl bg-[#0D1324] border border-white/15 shadow-2xl space-y-1">
-                    {MODE_OPTIONS.map((opt) => {
-                      const active = opt.value === mode;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() => {
-                            setMode(opt.value);
-                            setModeDropdownOpen(false);
-                          }}
-                          className={`w-full px-3 py-2 rounded-xl flex items-center justify-between gap-2 cursor-pointer ${
-                            active
-                              ? "bg-indigo-600/25 border border-indigo-400/50 text-white"
-                              : "border border-transparent hover:bg-white/[0.06] text-slate-300"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2.5">
-                            <span
-                              className={`w-8 h-8 rounded-lg border text-base flex items-center justify-center ${opt.badgeClass}`}
-                            >
-                              {opt.emoji}
-                            </span>
-                            <span className="text-sm font-bold">{opt.en}</span>
-                            {uiLang !== "en" && (
-                              <span className="text-xs text-slate-400">
-                                · {opt.labels[uiLang]}
-                              </span>
-                            )}
-                          </div>
-                          {active && <Check className="w-4 h-4 text-indigo-300" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
+            {/* Step 3: Question Count */}
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-bold text-slate-400">Questions</span>
               <div className="inline-grid grid-cols-2 p-1 rounded-2xl bg-slate-950 border border-slate-800">
                 <button
                   type="button"
                   onClick={() => setQuizCount(10)}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  className={`px-4 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                     quizCount === 10
                       ? "bg-slate-800 text-white"
                       : "text-slate-400 hover:text-white"
@@ -901,7 +717,7 @@ export default function VocabPage() {
                 <button
                   type="button"
                   onClick={() => setQuizCount("all")}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  className={`px-4 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
                     quizCount === "all"
                       ? "bg-slate-800 text-white"
                       : "text-slate-400 hover:text-white"
@@ -919,7 +735,6 @@ export default function VocabPage() {
                 disabled={loadingLevel || unitEntries.length === 0}
                 onClick={() => {
                   setUnitDropdownOpen(false);
-                  setModeDropdownOpen(false);
                   setCopiedQr(false);
                   setQrModalOpen(true);
                 }}
@@ -1088,9 +903,6 @@ export default function VocabPage() {
 
               <div className="space-y-1.5 pt-1">
                 <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-500/15 border border-indigo-400/30 text-indigo-200 text-xs font-bold">
-                  <span>{selectedModeMeta.emoji}</span>
-                  <span>{selectedModeMeta.en}</span>
-                  <span>·</span>
                   <span>
                     {quizCount === "all" ? `All (${unitEntries.length})` : "10 Q"}
                   </span>
@@ -1104,16 +916,16 @@ export default function VocabPage() {
               </div>
 
               <div className="bg-white p-4 rounded-2xl inline-block shadow-lg">
-  {qrImageUrl && (
-    <img
-      src={qrImageUrl}
-      alt={`TOPIK Level ${grade} Unit ${selectedUnit} Quiz QR`}
-      width={240}
-      height={240}
-      className="w-60 h-60 block"
-    />
-  )}
-</div>
+                {qrImageUrl && (
+                  <img
+                    src={qrImageUrl}
+                    alt={`TOPIK Level ${grade} Unit ${selectedUnit} Quiz QR`}
+                    width={240}
+                    height={240}
+                    className="w-60 h-60 block"
+                  />
+                )}
+              </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
