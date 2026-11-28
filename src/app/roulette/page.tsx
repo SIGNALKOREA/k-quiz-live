@@ -638,20 +638,21 @@ function parseParticipants(raw: string): { name: string; color: string }[] {
     if (list.length >= MAX_MARBLES) break;
   }
 
-  for (let i = list.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [list[i], list[j]] = [list[j], list[i]];
-  }
-
   return list;
 }
 
 function createMarbles(items: { name: string; color: string }[]): Marble[] {
-  const cols = Math.min(12, Math.max(4, Math.ceil(Math.sqrt(items.length * 1.5))));
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  const cols = Math.min(12, Math.max(4, Math.ceil(Math.sqrt(shuffled.length * 1.5))));
   const spacingX = Math.min(38, (WORLD_W - WALL_PAD * 2 - 40) / Math.max(1, cols - 1));
   const startX = WORLD_W / 2 - ((cols - 1) * spacingX) / 2;
 
-  return items.map((item, idx) => {
+  return shuffled.map((item, idx) => {
     const col = idx % cols;
     const row = Math.floor(idx / cols);
     return {
