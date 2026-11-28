@@ -92,14 +92,13 @@ export default function TopikPatternCard({
         >
           {badge}
         </span>
-        <span className="text-[11px] font-bold text-slate-400">{count}문제</span>
+        <span className="text-[11px] font-bold text-slate-400">{count} Q</span>
       </div>
 
-      {/* 중앙 투명 픽토그램 스테이지 (다크 글래스 + 화이트 실루엣) */}
+      {/* 중앙 픽토그램 */}
       <div
         className={`relative h-28 rounded-2xl bg-gradient-to-br border flex items-center justify-center overflow-hidden px-4 ${style.stageBg}`}
       >
-        {/* 배경 은은한 스포트라이트 */}
         <div
           className={`absolute w-24 h-24 rounded-full blur-2xl transition-all duration-300 pointer-events-none ${style.glowBg}`}
         />
@@ -118,10 +117,12 @@ export default function TopikPatternCard({
         )}
       </div>
 
-      {/* 하단 타이틀 & 문항 범위 */}
+      {/* 하단 문항 범위 & 타이틀 */}
       <div className="flex items-end justify-between gap-2 px-0.5">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold text-slate-500">{range}</p>
+          <p className="text-[11px] font-semibold text-slate-500">
+            {range.replace(/번/g, "")}
+          </p>
           <h2
             className={`text-sm font-bold text-slate-100 truncate mt-0.5 transition ${style.titleHover}`}
           >
