@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { generateUnitQuiz } from "@/lib/vocabQuizEngine";
 import { sound } from "@/lib/sound";
 import {
@@ -482,17 +483,25 @@ export default function VocabPage() {
   const selectedModeMeta = MODE_OPTIONS.find((m) => m.value === mode) || MODE_OPTIONS[0];
   const isTopik1 = grade <= 2;
 
+  const pathname = usePathname();
+  const [origin, setOrigin] = useState("");
+
+    useEffect(() => {
+      setOrigin(window.location.origin);
+    }, []);
+
   const shareQuizUrl = useMemo(() => {
-    if (typeof window === "undefined") return "";
-    const params = new URLSearchParams({
-      level: String(grade),
-      unit: String(selectedUnit),
-      mode,
-      count: String(quizCount),
-      autostart: "1",
-    });
-    return `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-  }, [grade, selectedUnit, mode, quizCount]);
+  if (!origin) return "";
+  const params = new URLSearchParams({
+    level: String(grade),
+    unit: String(selectedUnit),
+    mode,
+    count: String(quizCount),
+    autostart: "1",
+  });
+  const safePath = pathname && pathname !== "/" ? pathname : "/vocab";
+  return `${origin}${safePath}?${params.toString()}`;
+}, [origin, pathname, grade, selectedUnit, mode, quizCount]);
 
   const qrImageUrl = useMemo(() => {
     if (!shareQuizUrl) return "";
@@ -594,6 +603,7 @@ export default function VocabPage() {
       setSelectedChoice(saved ? saved.choice : null);
     }
   };
+
 
   if (metaError) {
     return (
@@ -1094,14 +1104,16 @@ export default function VocabPage() {
               </div>
 
               <div className="bg-white p-4 rounded-2xl inline-block shadow-lg">
-                <img
-                  src={qrImageUrl}
-                  alt={`TOPIK Level ${grade} Unit ${selectedUnit} Quiz QR`}
-                  width={240}
-                  height={240}
-                  className="w-60 h-60 block"
-                />
-              </div>
+  {qrImageUrl && (
+    <img
+      src={qrImageUrl}
+      alt={`TOPIK Level ${grade} Unit ${selectedUnit} Quiz QR`}
+      width={240}
+      height={240}
+      className="w-60 h-60 block"
+    />
+  )}
+</div>
 
               <div className="grid grid-cols-2 gap-2">
                 <button
