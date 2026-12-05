@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TrapdoorArena3D from "@/components/TrapdoorArena3D";
 import Link from "next/link";
+import GlbCharacterPreview from "@/components/GlbCharacterPreview";
 import { useParams } from "next/navigation";
 import { QRCodeSVG } from "qrcode.react";
 import {
@@ -13,7 +14,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import TrapdoorAvatar, {
+import {
   TrapdoorPlayer,
   TrapdoorRoom,
 } from "@/components/TrapdoorAvatar";
@@ -435,7 +436,16 @@ function TrapdoorHostContent() {
                   const medal = rankIdx === 0 ? "🥇" : rankIdx === 1 ? "🥈" : "🥉";
                   return (
                     <div key={p.id} className="flex flex-col items-center">
-                      <TrapdoorAvatar avatar={p.avatar} size={rankIdx === 0 ? 78 : 64} />
+                      <GlbCharacterPreview
+                        modelId={p.avatar?.model || "char1"}
+                        transparent
+                        celebrate
+                        className={
+                          rankIdx === 0
+                            ? "w-32 h-32 sm:w-36 sm:h-36"
+                            : "w-24 h-24 sm:w-28 sm:h-28"
+                        }
+                      />
                       <p className="text-sm font-black text-white truncate max-w-full mt-1">
                         {p.name}
                       </p>
@@ -451,26 +461,29 @@ function TrapdoorHostContent() {
               </div>
             )}
 
-            {/* Full Leaderboard */}
-            <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
-              {rankedPlayers.map((p, idx) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-2xl bg-slate-900 border border-slate-800"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-6 text-xs font-black text-slate-400 text-center">
-                      #{idx + 1}
+            {/* 4위 이하 순위 (이름 & 점수만) */}
+            {rankedPlayers.length > 3 && (
+              <div className="max-h-56 overflow-y-auto space-y-1.5 pr-1">
+                {rankedPlayers.slice(3).map((p, idx) => (
+                  <div
+                    key={p.id}
+                    className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-800"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-7 text-xs font-black text-slate-400 text-center shrink-0">
+                        #{idx + 4}
+                      </span>
+                      <span className="font-bold text-sm text-white truncate">
+                        {p.name}
+                      </span>
+                    </div>
+                    <span className="font-black text-sm text-amber-300 shrink-0">
+                      {p.score} pts
                     </span>
-                    <TrapdoorAvatar avatar={p.avatar} size={34} />
-                    <span className="font-bold text-sm text-white truncate">{p.name}</span>
                   </div>
-                  <span className="font-black text-sm text-amber-300 shrink-0">
-                    {p.score} pts
-                  </span>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-3">
               <button
