@@ -16,6 +16,7 @@ import {
   Smartphone,
   X,
   Zap,
+  Waves,
 } from "lucide-react";
 
 const SIGNAL_HOMEPAGE_URL = "https://signalkorea.co.kr";
@@ -236,6 +237,30 @@ export default function HomePage() {
                 <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
               </span>
             </Link>
+            <Link
+  href="/trapdoor"
+  className="group relative rounded-3xl bg-gradient-to-br from-cyan-500/25 via-slate-800/90 to-slate-900/95 hover:from-cyan-500/35 hover:via-slate-800 hover:to-slate-900 border border-cyan-400/45 hover:border-cyan-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(6,182,212,0.24),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
+>
+  <div className="flex items-center justify-between">
+    <div className="w-12 h-12 rounded-2xl bg-cyan-400/25 border border-cyan-300/50 text-cyan-200 flex items-center justify-center shadow-inner">
+      <Waves className="w-6 h-6" />
+    </div>
+    <span className="px-3 py-1 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-100 text-[11px] font-extrabold">
+      A / B Drop
+    </span>
+  </div>
+  <div className="flex items-end justify-between gap-3">
+    <div>
+      <h2 className="text-2xl font-black text-white">Splash Quiz</h2>
+      <p className="text-xs font-medium text-cyan-100/75 mt-1">
+        2-Choice Trapdoor Game
+      </p>
+    </div>
+    <span className="w-10 h-10 rounded-full bg-cyan-400 group-hover:bg-cyan-300 text-slate-950 flex items-center justify-center shadow-md shadow-cyan-500/30 transition shrink-0">
+      <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+    </span>
+  </div>
+</Link>
           </section>
 
           {/* 하단 도구 2열 */}
