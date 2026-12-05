@@ -39,12 +39,22 @@ export interface TrapdoorRoom {
 
 // public/models/ 폴더에 넣을 .glb 파일과 이름 맞추기
 export const MODEL_OPTIONS = [
-  { id: "char1", label: "캐릭터 1",  file: "/models/char1.glb" },
-  { id: "char2", label: "캐릭터 2",  file: "/models/char2.glb" },
-  { id: "char3", label: "캐릭터 3",  file: "/models/char3.glb" },
-  { id: "char4", label: "캐릭터 4",  file: "/models/char4.glb" },
-  { id: "char5", label: "캐릭터 5",  file: "/models/char5.glb" },
-  { id: "char6", label: "캐릭터 6",  file: "/models/char6.glb" },
+  { id: "char1", label: "딸기",  file: "/models/char1.glb" },
+  { id: "char2", label: "바나나",  file: "/models/char2.glb" },
+  { id: "char3", label: "수박",  file: "/models/char3.glb" },
+  { id: "char4", label: "토끼",  file: "/models/char4.glb" },
+  { id: "char5", label: "얼룩말",  file: "/models/char5.glb" },
+  { id: "char6", label: "사자",  file: "/models/char6.glb" },
+  { id: "char7", label: "팬더",  file: "/models/char7.glb" },
+  { id: "char8", label: "치즈",  file: "/models/char8.glb" },
+  { id: "char9", label: "강아지",  file: "/models/char9.glb" },
+  { id: "char10", label: "고양이",  file: "/models/char10.glb" },
+  { id: "char11", label: "돼지",  file: "/models/char11.glb" },
+  { id: "char12", label: "토마토",  file: "/models/char12.glb" },
+  { id: "char13", label: "사자",  file: "/models/char13.glb" },
+  { id: "char14", label: "유령",  file: "/models/char14.glb" },
+  
+  
 ] as const;
 
 export const DEFAULT_AVATAR: AvatarConfig = {
