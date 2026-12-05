@@ -105,7 +105,7 @@ export default function HomePage() {
             </h1>
           </section>
 
-          {/* 메인 메뉴 버튼 (2x2 + 와이드 Roulette) */}
+          {/* 메인 메뉴 버튼: 위(TOPIK) -> 중앙(Marble Roulette) -> 아래(Quiz 2종) */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {/* TOPIK I */}
             <Link
@@ -159,59 +159,33 @@ export default function HomePage() {
               </div>
             </Link>
 
-            {/* TOPIK Vocab */}
+            {/* TOPIK Vocab (와이드 2칸) */}
             <Link
               href="/vocab"
-              className="group relative rounded-3xl bg-gradient-to-br from-emerald-500/25 via-slate-800/90 to-slate-900/95 hover:from-emerald-500/35 hover:via-slate-800 hover:to-slate-900 border border-emerald-400/45 hover:border-emerald-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
+              className="sm:col-span-2 group relative rounded-3xl bg-gradient-to-r from-emerald-500/25 via-teal-500/15 to-slate-800/95 hover:from-emerald-500/35 hover:via-teal-500/25 hover:to-slate-800 border border-emerald-400/45 hover:border-emerald-300 p-6 flex items-center justify-between gap-4 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.99]"
             >
-              <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-200 flex items-center justify-center shadow-inner">
+              <div className="flex items-center gap-4 min-w-0">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-400/25 border border-emerald-300/50 text-emerald-200 flex items-center justify-center shrink-0 shadow-inner">
                   <BookOpen className="w-6 h-6" />
                 </div>
-                <span className="px-3 py-1 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-extrabold">
-                  Level 1–6 · QR
-                </span>
-              </div>
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-2xl font-black text-white">TOPIK Vocab</h2>
-                  <p className="text-xs font-medium text-emerald-100/75 mt-1">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-2xl font-black text-white">TOPIK Vocab</h2>
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-400/20 border border-emerald-300/40 text-emerald-100 text-[11px] font-extrabold">
+                      Level 1–6 · QR
+                    </span>
+                  </div>
+                  <p className="text-xs font-medium text-emerald-100/75 mt-1 truncate">
                     TOPIK I · II Vocabulary Quiz
                   </p>
                 </div>
-                <span className="w-10 h-10 rounded-full bg-emerald-400 group-hover:bg-emerald-300 text-slate-950 flex items-center justify-center shadow-md shadow-emerald-500/30 transition shrink-0">
-                  <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-                </span>
               </div>
+              <span className="w-10 h-10 rounded-full bg-emerald-400 group-hover:bg-emerald-300 text-slate-950 flex items-center justify-center shadow-md shadow-emerald-500/30 transition shrink-0">
+                <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+              </span>
             </Link>
 
-            {/* K-Quiz */}
-            <Link
-              href="/kahoot"
-              className="group relative rounded-3xl bg-gradient-to-br from-indigo-500/25 via-slate-800/90 to-slate-900/95 hover:from-indigo-500/35 hover:via-slate-800 hover:to-slate-900 border border-indigo-400/45 hover:border-indigo-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(99,102,241,0.26),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
-            >
-              <div className="flex items-center justify-between">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-400/25 border border-indigo-300/50 text-indigo-200 flex items-center justify-center shadow-inner">
-                  <Zap className="w-6 h-6" />
-                </div>
-                <span className="px-3 py-1 rounded-full bg-indigo-400/20 border border-indigo-300/40 text-indigo-100 text-[11px] font-extrabold">
-                  Live
-                </span>
-              </div>
-              <div className="flex items-end justify-between gap-3">
-                <div>
-                  <h2 className="text-2xl font-black text-white">K-Quiz</h2>
-                  <p className="text-xs font-medium text-indigo-100/75 mt-1">
-                    Class Live Quiz
-                  </p>
-                </div>
-                <span className="w-10 h-10 rounded-full bg-indigo-400 group-hover:bg-indigo-300 text-slate-950 flex items-center justify-center shadow-md shadow-indigo-500/30 transition shrink-0">
-                  <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-                </span>
-              </div>
-            </Link>
-
-            {/* Marble Roulette (와이드 2칸) */}
+            {/* Marble Roulette (중앙 기준 · 와이드 2칸) */}
             <Link
               href="/roulette"
               className="sm:col-span-2 group relative rounded-3xl bg-gradient-to-r from-rose-500/25 via-fuchsia-500/20 to-slate-800/95 hover:from-rose-500/35 hover:via-fuchsia-500/30 hover:to-slate-800 border border-rose-400/50 hover:border-rose-300 p-6 flex items-center justify-between gap-4 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(244,63,94,0.24),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.99]"
@@ -237,30 +211,58 @@ export default function HomePage() {
                 <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
               </span>
             </Link>
+
+            {/* K-Quiz (아래 좌측) */}
             <Link
-  href="/trapdoor"
-  className="group relative rounded-3xl bg-gradient-to-br from-cyan-500/25 via-slate-800/90 to-slate-900/95 hover:from-cyan-500/35 hover:via-slate-800 hover:to-slate-900 border border-cyan-400/45 hover:border-cyan-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(6,182,212,0.24),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
->
-  <div className="flex items-center justify-between">
-    <div className="w-12 h-12 rounded-2xl bg-cyan-400/25 border border-cyan-300/50 text-cyan-200 flex items-center justify-center shadow-inner">
-      <Waves className="w-6 h-6" />
-    </div>
-    <span className="px-3 py-1 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-100 text-[11px] font-extrabold">
-      A / B Drop
-    </span>
-  </div>
-  <div className="flex items-end justify-between gap-3">
-    <div>
-      <h2 className="text-2xl font-black text-white">Splash Quiz</h2>
-      <p className="text-xs font-medium text-cyan-100/75 mt-1">
-        2-Choice Trapdoor Game
-      </p>
-    </div>
-    <span className="w-10 h-10 rounded-full bg-cyan-400 group-hover:bg-cyan-300 text-slate-950 flex items-center justify-center shadow-md shadow-cyan-500/30 transition shrink-0">
-      <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
-    </span>
-  </div>
-</Link>
+              href="/kahoot"
+              className="group relative rounded-3xl bg-gradient-to-br from-indigo-500/25 via-slate-800/90 to-slate-900/95 hover:from-indigo-500/35 hover:via-slate-800 hover:to-slate-900 border border-indigo-400/45 hover:border-indigo-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(99,102,241,0.26),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-400/25 border border-indigo-300/50 text-indigo-200 flex items-center justify-center shadow-inner">
+                  <Zap className="w-6 h-6" />
+                </div>
+                <span className="px-3 py-1 rounded-full bg-indigo-400/20 border border-indigo-300/40 text-indigo-100 text-[11px] font-extrabold">
+                  Live
+                </span>
+              </div>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-2xl font-black text-white">K-Quiz</h2>
+                  <p className="text-xs font-medium text-indigo-100/75 mt-1">
+                    Class Live Quiz
+                  </p>
+                </div>
+                <span className="w-10 h-10 rounded-full bg-indigo-400 group-hover:bg-indigo-300 text-slate-950 flex items-center justify-center shadow-md shadow-indigo-500/30 transition shrink-0">
+                  <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+                </span>
+              </div>
+            </Link>
+
+            {/* Splash Quiz (아래 우측) */}
+            <Link
+              href="/trapdoor"
+              className="group relative rounded-3xl bg-gradient-to-br from-cyan-500/25 via-slate-800/90 to-slate-900/95 hover:from-cyan-500/35 hover:via-slate-800 hover:to-slate-900 border border-cyan-400/45 hover:border-cyan-300 p-6 flex flex-col justify-between gap-6 shadow-[0_10px_28px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.18)] hover:shadow-[0_14px_32px_rgba(6,182,212,0.24),inset_0_1px_0_rgba(255,255,255,0.25)] transition-all duration-200 hover:-translate-y-1 active:translate-y-0 active:scale-[0.985]"
+            >
+              <div className="flex items-center justify-between">
+                <div className="w-12 h-12 rounded-2xl bg-cyan-400/25 border border-cyan-300/50 text-cyan-200 flex items-center justify-center shadow-inner">
+                  <Waves className="w-6 h-6" />
+                </div>
+                <span className="px-3 py-1 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-100 text-[11px] font-extrabold">
+                  A / B Drop
+                </span>
+              </div>
+              <div className="flex items-end justify-between gap-3">
+                <div>
+                  <h2 className="text-2xl font-black text-white">Splash Quiz</h2>
+                  <p className="text-xs font-medium text-cyan-100/75 mt-1">
+                    2-Choice Trapdoor Game
+                  </p>
+                </div>
+                <span className="w-10 h-10 rounded-full bg-cyan-400 group-hover:bg-cyan-300 text-slate-950 flex items-center justify-center shadow-md shadow-cyan-500/30 transition shrink-0">
+                  <ArrowUpRight className="w-5 h-5 stroke-[2.5] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition" />
+                </span>
+              </div>
+            </Link>
           </section>
 
           {/* 하단 도구 2열 */}
